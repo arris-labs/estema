@@ -82,6 +82,17 @@ pub enum EvaluationError<Failure> {
     Interrupted,
 }
 
+/// A candidate authored graph that the runtime cannot accept.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EditError<Id> {
+    Graph(GraphError<Id>),
+    /// The dependency does not precede the feature in authored order.
+    OrderViolation {
+        feature: Id,
+        dependency: Id,
+    },
+}
+
 /// A rebuild that could not commit its staged results.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RebuildError<Id> {
@@ -143,6 +154,7 @@ pub struct RebuildReport<Id, RefId, Failure> {
 /// Authored features, pending parameter changes and the last committed results.
 pub struct Runtime<Id, Parameters, RefId, Output> {
     features: BTreeMap<Id, Feature<Id, Parameters, RefId>>,
+    authored_order: Vec<Id>,
     dirty: BTreeSet<Id>,
     revision: ResultRevision,
     results: BTreeMap<Id, CachedResult<Id, Output>>,
@@ -150,28 +162,75 @@ pub struct Runtime<Id, Parameters, RefId, Output> {
 }
 
 impl<Id: Copy + Ord, Parameters, RefId, Output> Runtime<Id, Parameters, RefId, Output> {
-    /// Validate the whole graph before it can dispatch any evaluators.
+    /// Validate the graph and use the full planner schedule as authored order.
+    /// The input features may be supplied in any order.
     pub fn new(
         features: impl IntoIterator<Item = Feature<Id, Parameters, RefId>>,
     ) -> Result<Self, GraphError<Id>> {
+        let features: Vec<_> = features.into_iter().collect();
+        let authored_order = regeneration_order(
+            features
+                .iter()
+                .map(|feature| (feature.id, feature.required_dependencies().collect())),
+            features.iter().map(|feature| feature.id),
+        )?;
+        Ok(Self::from_validated_features(features, authored_order))
+    }
+
+    /// Keep the supplied feature order for authored history.
+    ///
+    /// Every prerequisite must precede its consumer, including prerequisites
+    /// from named references. Evaluator dispatch still chooses the lowest ready ID.
+    pub fn new_ordered(
+        features: impl IntoIterator<Item = Feature<Id, Parameters, RefId>>,
+    ) -> Result<Self, EditError<Id>> {
         let features: Vec<_> = features.into_iter().collect();
         regeneration_order(
             features
                 .iter()
                 .map(|feature| (feature.id, feature.required_dependencies().collect())),
             [],
-        )?;
+        )
+        .map_err(EditError::Graph)?;
+
+        let mut preceding = BTreeSet::new();
+        for feature in &features {
+            if let Some(dependency) = feature
+                .required_dependencies()
+                .find(|dependency| !preceding.contains(dependency))
+            {
+                return Err(EditError::OrderViolation {
+                    feature: feature.id,
+                    dependency,
+                });
+            }
+            preceding.insert(feature.id);
+        }
+        let authored_order = features.iter().map(|feature| feature.id).collect();
+        Ok(Self::from_validated_features(features, authored_order))
+    }
+
+    fn from_validated_features(
+        features: Vec<Feature<Id, Parameters, RefId>>,
+        authored_order: Vec<Id>,
+    ) -> Self {
         let features: BTreeMap<_, _> = features
             .into_iter()
             .map(|feature| (feature.id, feature))
             .collect();
-        Ok(Self {
+        Self {
             dirty: features.keys().copied().collect(),
             features,
+            authored_order,
             revision: 0,
             results: BTreeMap::new(),
             unavailable: BTreeSet::new(),
-        })
+        }
+    }
+
+    /// Feature IDs in the validated authored history order.
+    pub fn authored_order(&self) -> &[Id] {
+        &self.authored_order
     }
 
     /// Look up the authored feature, including any pending parameter change.

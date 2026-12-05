@@ -12,6 +12,10 @@
   `ReferenceRecipe`.
 - Rebuild a fixed Rust feature graph with keyed evaluators, cached results,
   parameter edits and named inputs resolved from reference recipes.
+- Supply the feature history order with `Runtime::new_ordered` and read it
+  with `Runtime::authored_order`. `Runtime::new` derives history order from
+  the planner. Ordered construction reports graph errors and precedence
+  violations through `EditError`.
 - Report failed and blocked features alongside successful rebuilds. Read
   diagnostics through `RebuildReport::statuses` and retained outputs through
   `Runtime::stale_result`. An interrupted rebuild preserves the committed

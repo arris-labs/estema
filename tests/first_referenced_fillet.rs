@@ -5,13 +5,91 @@ use estema::reference::{
     resolve_reference,
 };
 use estema::regeneration_order;
-use estema::runtime::{BlockReason, FeatureFailure, FeatureStatus, RebuildError};
+use estema::runtime::{BlockReason, EditError, FeatureFailure, FeatureStatus, RebuildError};
 use serde_json::json;
 
 #[path = "fixtures/first_referenced_fillet.rs"]
 mod fixture;
 
 use fixture::{COMMENT_REFERENCE, find_result, set_parameter};
+
+#[test]
+fn authored_order_is_independent_of_dispatch_order() {
+    let mut features = fixture::authored_graph();
+    features.rotate_right(1);
+    let mut runtime = fixture::Runtime::new_ordered(features).unwrap();
+    assert_eq!(runtime.authored_order(), [40, 10, 20, 30]);
+
+    let mock = fixture::Mock::default();
+    let report = runtime.rebuild(&mut mock.evaluators()).unwrap();
+    assert_eq!(report.order, fixture::expected::FIRST_BUILD_CALLS);
+    assert_eq!(mock.take_calls(), fixture::expected::FIRST_BUILD_CALLS);
+    assert_eq!(
+        report.references[&30]["rim"].outcome,
+        ReferenceOutcome::Resolved {
+            entity: runtime
+                .current_result(20)
+                .unwrap()
+                .record
+                .scope
+                .entity(fixture::expected::HEAD_WINNER),
+        }
+    );
+}
+
+#[test]
+fn authored_order_checks_the_named_input_producer_and_preserves_legacy_input() {
+    let mut features = fixture::authored_graph();
+    features.swap(1, 2);
+    features.rotate_right(1);
+    assert_eq!(
+        fixture::Runtime::new_ordered(features.clone()).err(),
+        Some(EditError::OrderViolation {
+            feature: 30,
+            dependency: 20,
+        })
+    );
+
+    let mut runtime = fixture::Runtime::new(features).unwrap();
+    assert_eq!(
+        runtime.authored_order(),
+        fixture::expected::FIRST_BUILD_CALLS
+    );
+    let mock = fixture::Mock::default();
+    let report = runtime.rebuild(&mut mock.evaluators()).unwrap();
+    assert_eq!(report.order, fixture::expected::FIRST_BUILD_CALLS);
+    assert_eq!(mock.take_calls(), fixture::expected::FIRST_BUILD_CALLS);
+    assert_eq!(
+        report.references[&30]["rim"].candidates,
+        [fixture::expected::HEAD_WINNER]
+    );
+}
+
+#[test]
+fn authored_order_checks_the_named_input_source_without_an_explicit_edge() {
+    let mut features = fixture::authored_graph();
+    features[1].dependencies.clear();
+    features.swap(0, 3);
+    assert_eq!(
+        fixture::Runtime::new_ordered(features).err(),
+        Some(EditError::OrderViolation {
+            feature: 30,
+            dependency: 10,
+        })
+    );
+}
+
+#[test]
+fn authored_order_reports_graph_errors_before_precedence_errors() {
+    let mut features = fixture::authored_graph();
+    features[1].dependencies.push(30);
+    assert_eq!(
+        fixture::Runtime::new_ordered(features).err(),
+        Some(EditError::Graph(GraphError::Cycle {
+            blocked: vec![20, 30],
+        }))
+    );
+}
 
 #[test]
 fn fixture_schedule() {
