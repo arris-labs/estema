@@ -144,12 +144,16 @@ and new recipe encoding for particular pieces of a split.
   `EditError::UnknownReference { feature, name }`. Reload comparison
   keeps the authored graph and lineage and accounts for the fresh run's
   result revisions and entity allocations.
-- [ ] Step 6 **[2]** — Bind the four operations in Python and update
+- [x] Step 6 **[2]** — Bind the four operations in Python and update
   `estema.pyi`. Exercise the same recording with installed-wheel tests
   in `tests/python/test_consumer_gate.py`. Check the same affected features,
   dispatch order, reference IDs and status details, structured errors with
   unsigned IDs, and fresh loads of authored records. Run
   `tools/check-python.sh -k consumer_gate`.
+  The focused replay passed four tests and the full installed-wheel
+  suite passed 32. The replay uses the existing Python string form
+  `"403"` for caller reference ID 403. Python garbage collection visits
+  every committed output, including outputs of pending removals.
 - [ ] Step 7 **[2]** — Add the portable Rust replay reports to the existing
   parity example. Emit stable feature and reference IDs, ordered candidates,
   statuses and dispatch order for each edit. Check that ordered and shuffled

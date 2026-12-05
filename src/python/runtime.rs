@@ -20,7 +20,7 @@ create_exception!(
     estema,
     EditError,
     PyValueError,
-    "An invalid authored order."
+    "An invalid authored graph edit."
 );
 create_exception!(
     estema,
@@ -463,6 +463,25 @@ impl Runtime {
         Ok(self.core()?.is_suppressed(id))
     }
 
+    /// Insert a feature at a zero-based authored position. The length appends.
+    fn insert_feature(&mut self, index: usize, feature: Feature) -> PyResult<()> {
+        self.core_mut()?
+            .insert_feature(index, feature.0)
+            .map_err(edit_error)
+    }
+
+    /// Move a feature to a zero-based position in the final authored order.
+    fn reorder_feature(&mut self, id: u64, index: usize) -> PyResult<()> {
+        self.core_mut()?
+            .reorder_feature(id, index)
+            .map_err(edit_error)
+    }
+
+    /// Stage removal of an unused feature. Its cached result remains until commit.
+    fn remove_feature(&mut self, id: u64) -> PyResult<()> {
+        self.core_mut()?.remove_feature(id).map_err(edit_error)
+    }
+
     fn set_parameters(&mut self, id: u64, parameters: &Bound<'_, PyAny>) -> PyResult<()> {
         let parameters = Parameters::from_python(parameters)?;
         self.core_mut()?
@@ -473,6 +492,13 @@ impl Runtime {
     fn set_dependencies(&mut self, id: u64, dependencies: Vec<u64>) -> PyResult<()> {
         self.core_mut()?
             .set_dependencies(id, dependencies)
+            .map_err(edit_error)
+    }
+
+    /// Replace the recipe of an existing named input and keep its caller ID.
+    fn set_reference(&mut self, id: u64, name: &str, recipe: ReferenceRecipe) -> PyResult<()> {
+        self.core_mut()?
+            .set_reference(id, name, recipe.0)
             .map_err(edit_error)
     }
 
@@ -520,13 +546,8 @@ impl Runtime {
 
     fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
         if let Some(runtime) = &self.inner {
-            for &id in runtime.authored_order() {
-                if let Some(result) = runtime
-                    .current_result(id)
-                    .or_else(|| runtime.stale_result(id))
-                {
-                    visit.call(&result.output)?;
-                }
+            for output in runtime.cached_outputs() {
+                visit.call(output)?;
             }
         }
         Ok(())

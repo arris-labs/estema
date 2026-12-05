@@ -427,6 +427,12 @@ impl<Id: Copy + Ord, Parameters, RefId, Output> Runtime<Id, Parameters, RefId, O
         None
     }
 
+    /// Visit every cached output, including results of pending removals.
+    #[cfg(feature = "python")]
+    pub(crate) fn cached_outputs(&self) -> impl Iterator<Item = &Output> {
+        self.results.values().map(|result| &result.output)
+    }
+
     /// Resolve a standalone recipe against the current results.
     pub fn resolve<ReferenceId>(
         &self,

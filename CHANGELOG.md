@@ -28,6 +28,10 @@
   to the set of explicit edges schedules the feature and downstream
   dependents for rebuild. Graph or history order errors preserve pending
   edits and committed results.
+- Insert, reorder and remove authored features and replace named input
+  recipes from Python with the same staged edit semantics as Rust.
+  Graph and edit errors expose their kind and relevant IDs or positions
+  through `GraphError.args` and `EditError.args`.
 - Replace an existing named input's recipe with `Runtime::set_reference`.
   The input keeps its name and caller reference ID. A changed recipe
   stages a rebuild of its feature and downstream dependents after graph

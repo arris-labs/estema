@@ -29,6 +29,17 @@ keys. The binding copies these values and rejects cyclic or excessively
 nested containers. Parameter comparison uses the exact floating-point bits,
 so changing the sign of a floating-point zero marks the feature dirty.
 
+`insert_feature(index, feature)` inserts at a zero-based position and
+accepts the current length to append. `reorder_feature(id, index)` moves
+a feature to its zero-based position in the final order and keeps the
+rollback marker on its existing feature. `remove_feature(id)` requires
+that the feature have no authored dependants and that the rollback
+marker select another feature or the head. `set_reference(id, name, recipe)`
+replaces an existing named input's recipe and preserves its caller ID.
+These operations validate the candidate graph and authored order before
+applying the edit. The committed snapshot retains its outputs until the
+next rebuild commits.
+
 `rebuild(evaluators)` takes a mapping of saved evaluator keys to callbacks
 with positional arguments `(feature, parameters, inputs, upstream)`.
 The first argument is the feature ID. The next is a copy of the authored
@@ -123,7 +134,7 @@ the supported integer and finite binary64 parameter values on load.
 | Exception | `args` |
 | --- | --- |
 | `GraphError` (`ValueError`) | `("duplicate_feature", id)`, `("unknown_dependency", feature, dependency)`, `("unknown_change", id)` or `("cycle", blocked)` with sorted blocked IDs |
-| `EditError` (`ValueError`) | `("order_violation", feature, dependency)` |
+| `EditError` (`ValueError`) | `("order_violation", feature, dependency)`, `("position_out_of_bounds", index, len)`, `("rollback_marker", feature)` or `("unknown_reference", feature, name)` |
 | `RebuildError` (`RuntimeError`) | `("interrupted", feature)` or `("revision_exhausted",)` |
 | `ReferenceRecordError` (`ValueError`) | `(problem,)` with the typed `ReferenceProblem` payload |
 | `GraphRecordError` (`ValueError`) | `("invalid_json", message)` for JSON syntax or shape errors, `("unsupported_version", version)` for an unsupported decoded version, or `("encode_error", message)` if serialization fails |
@@ -151,6 +162,10 @@ with candidates `[82, 83]` and winner 83, a tied split, merged lineages and
 loss beside a lookalike. The Rust and Python suites each apply the same
 expectation table to their own mock evaluators. [Replay expectations](../../tests/fixtures/first_referenced_fillet.json) ·
 [Python replay suite](../../tests/python/test_runtime.py)
+
+The Cycle 2 replay uses the same edit recording as Rust. Python callers
+use string reference IDs, so the installed-wheel replay represents the
+recorded reference ID 403 as `"403"`. [Consumer gate](../../tests/python/test_consumer_gate.py)
 
 ## Alternatives and consequences
 
