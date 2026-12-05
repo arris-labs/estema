@@ -92,7 +92,7 @@ and new recipe encoding for particular pieces of a split.
   Both isolated runs passed all seven ArriX `core_pattern` tests and
   produced source recording SHA-256
   `c475977aeb5ec67a83b0a18d6d9a87d39b4bac8c5145e2cad086c74a205cbdd2`.
-- [ ] Step 2 **[2]** — Start the geometry-free replay in
+- [x] Step 2 **[2]** — Start the geometry-free replay in
   `tests/consumer_gate.rs`. Capture copy 3 from retained records and
   discard those records after the recipe round-trip. Check the unchanged
   graph and zero calls before confirmation, the shared source change and
@@ -102,6 +102,10 @@ and new recipe encoding for particular pieces of a split.
   `estema-check` against the same recorded inputs. Run
   `cargo test --locked --test consumer_gate` and
   `cargo test --locked -p estema-check --test consumer_gate`.
+  Both test targets passed. The shared test adapter allocates floor IDs by
+  adding the copy index to the next revision times the recorded stride.
+  The checker accepts the runtime claims and rejects a different surviving
+  floor and loss blamed on the cut.
 - [ ] Step 3 **[3]** — Add insertion and reorder to Rust. Insert feature
   95 and run only its evaluator. Move it across the pattern within the
   active prefix and retain current results. Exercise crossing the rollback
