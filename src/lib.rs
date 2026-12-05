@@ -7,6 +7,7 @@ use std::fmt;
 #[cfg(feature = "python")]
 mod python;
 pub mod reference;
+pub mod runtime;
 
 /// A feature graph or change set that cannot be scheduled.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -1,7 +1,10 @@
-// Fields for the capture and rebuild replays are consumed in subsequent plan steps.
-#![allow(dead_code)]
+use std::cell::RefCell;
+use std::collections::BTreeMap;
 
-use estema::reference::{Generated, ResultRecord, ResultScope};
+use estema::reference::{
+    EntityId, Generated, ReferencePath, ReferenceRecipe, ResultRecord, ResultScope, RoleRef,
+};
+use estema::runtime::{self, Evaluation, EvaluationError, EvaluationOutput};
 
 pub struct Feature {
     pub id: u64,
@@ -51,6 +54,7 @@ pub const GRAPH: [Feature; 4] = [
 ];
 
 pub const SKETCH_CIRCLE: &str = "circle";
+pub const FILLET_REFERENCE: &str = "fillet rim";
 
 pub struct Revision {
     pub id: u64,
@@ -111,6 +115,29 @@ pub const SPLIT: Revision = Revision {
     ..EDITED
 };
 
+fn inventory(rows: &[(EntityId, &str)]) -> BTreeMap<EntityId, String> {
+    rows.iter()
+        .map(|&(entity, kind)| (entity, kind.into()))
+        .collect()
+}
+
+fn roles(rows: &[(&str, EntityId)]) -> BTreeMap<String, EntityId> {
+    rows.iter()
+        .map(|&(role, entity)| (role.into(), entity))
+        .collect()
+}
+
+fn generated(revision: &Revision, sketch: ResultScope<u64>) -> Vec<Generated<u64>> {
+    revision
+        .pad_generated
+        .iter()
+        .map(|&(origin, outputs)| Generated {
+            origin: sketch.entity(origin),
+            outputs: outputs.to_vec(),
+        })
+        .collect()
+}
+
 /// Convert the mock adapter's table rows to the geometry-free public records.
 pub fn reference_records(revision: &Revision) -> [ResultRecord<u64>; 2] {
     let sketch_scope = ResultScope {
@@ -119,16 +146,8 @@ pub fn reference_records(revision: &Revision) -> [ResultRecord<u64>; 2] {
     };
     let sketch = ResultRecord {
         scope: sketch_scope,
-        inventory: revision
-            .sketch_inventory
-            .iter()
-            .map(|&(entity, kind)| (entity, kind.into()))
-            .collect(),
-        roles: revision
-            .sketch_roles
-            .iter()
-            .map(|&(role, entity)| (role.into(), entity))
-            .collect(),
+        inventory: inventory(revision.sketch_inventory),
+        roles: roles(revision.sketch_roles),
         generated: Vec::new(),
     };
     let pad = ResultRecord {
@@ -136,22 +155,146 @@ pub fn reference_records(revision: &Revision) -> [ResultRecord<u64>; 2] {
             producer: GRAPH[1].id,
             revision: revision.id,
         },
-        inventory: revision
-            .pad_inventory
-            .iter()
-            .map(|&(entity, kind)| (entity, kind.into()))
-            .collect(),
+        inventory: inventory(revision.pad_inventory),
         roles: Default::default(),
-        generated: revision
-            .pad_generated
-            .iter()
-            .map(|&(origin, outputs)| Generated {
-                origin: sketch_scope.entity(origin),
-                outputs: outputs.to_vec(),
-            })
-            .collect(),
+        generated: generated(revision, sketch_scope),
     };
     [sketch, pad]
+}
+
+pub type Parameters = BTreeMap<String, u32>;
+pub type AuthoredFeature = runtime::Feature<u64, Parameters, &'static str>;
+pub type Runtime = runtime::Runtime<u64, Parameters, &'static str, Output>;
+
+pub fn authored_graph() -> Vec<AuthoredFeature> {
+    GRAPH
+        .iter()
+        .map(|feature| {
+            let (parameter, value) = feature.parameter;
+            let references = feature
+                .reference
+                .iter()
+                .map(|input| {
+                    let recipe = ReferenceRecipe {
+                        expected_kind: "edge".into(),
+                        producer: input.producer,
+                        path: ReferencePath::GeneratedFromRole {
+                            source: RoleRef {
+                                feature: 10,
+                                role: SKETCH_CIRCLE.into(),
+                            },
+                        },
+                    };
+                    (
+                        input.name.into(),
+                        runtime::NamedReference {
+                            id: FILLET_REFERENCE,
+                            recipe,
+                        },
+                    )
+                })
+                .collect();
+            AuthoredFeature {
+                id: feature.id,
+                evaluator: feature.evaluator.into(),
+                parameters: BTreeMap::from([(parameter.into(), value)]),
+                dependencies: feature.dependencies.to_vec(),
+                references,
+            }
+        })
+        .collect()
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Output {
+    Sketch { diameter_mm: u32 },
+    Pad { diameter_mm: u32, height_mm: u32 },
+    Fillet { radius_mm: u32, rim: EntityId },
+    Independent { size_mm: u32 },
+}
+
+#[derive(Default)]
+pub struct Mock {
+    calls: RefCell<Vec<u64>>,
+}
+
+impl Mock {
+    pub fn take_calls(&self) -> Vec<u64> {
+        self.calls.take()
+    }
+
+    pub fn evaluators(&self) -> runtime::Evaluators<'_, u64, Parameters, Output, ()> {
+        let mut evaluators = runtime::Evaluators::new();
+        for feature in &GRAPH {
+            let key = feature.evaluator;
+            evaluators.insert(key.into(), Box::new(move |input| self.evaluate(key, input)));
+        }
+        evaluators
+    }
+
+    fn evaluate(
+        &self,
+        key: &str,
+        input: Evaluation<'_, u64, Parameters, Output>,
+    ) -> Result<EvaluationOutput<u64, Output>, EvaluationError<()>> {
+        self.calls.borrow_mut().push(input.feature);
+        let parameters = input.parameters;
+        let output = match key {
+            "sketch" => {
+                let diameter_mm = parameters["diameter_mm"];
+                let revision = [HEAD, EDITED]
+                    .into_iter()
+                    .find(|row| row.diameter_mm == diameter_mm)
+                    .expect("fixture sketch diameter");
+                return Ok(EvaluationOutput {
+                    output: Output::Sketch { diameter_mm },
+                    inventory: inventory(revision.sketch_inventory),
+                    roles: roles(revision.sketch_roles),
+                    generated: Vec::new(),
+                });
+            }
+            "pad" => {
+                let height_mm = parameters["height_mm"];
+                let sketch = input.upstream[&10];
+                let Output::Sketch { diameter_mm } = sketch.output else {
+                    panic!("pad requires the sketch output");
+                };
+                let revision = [HISTORICAL, HEAD, EDITED]
+                    .into_iter()
+                    .find(|row| row.diameter_mm == diameter_mm && row.height_mm == height_mm)
+                    .expect("fixture pad dimensions");
+                return Ok(EvaluationOutput {
+                    output: Output::Pad {
+                        diameter_mm,
+                        height_mm,
+                    },
+                    inventory: inventory(revision.pad_inventory),
+                    roles: BTreeMap::new(),
+                    generated: generated(&revision, sketch.record.scope),
+                });
+            }
+            "fillet" => {
+                let rim = input.inputs["rim"];
+                let pad = &input.upstream[&20].record;
+                assert_eq!(rim.result, pad.scope);
+                assert_eq!(pad.inventory[&rim.entity], "edge");
+                Output::Fillet {
+                    radius_mm: parameters["radius_mm"],
+                    rim: rim.entity,
+                }
+            }
+            "independent" => Output::Independent {
+                size_mm: parameters["size_mm"],
+            },
+            _ => panic!("unknown fixture evaluator {key}"),
+        };
+        Ok(EvaluationOutput {
+            output,
+            inventory: BTreeMap::new(),
+            roles: BTreeMap::new(),
+            generated: Vec::new(),
+        })
+    }
 }
 
 pub mod expected {
@@ -163,6 +306,8 @@ pub mod expected {
     pub const SPLIT_CANDIDATES: &[u64] = &[82, 83];
 
     // Each entry denotes one evaluator call, in dispatch order.
+    pub const FIRST_BUILD_CALLS: &[u64] = &[10, 20, 30, 40];
+    pub const PAD_HEIGHT_CALLS: &[u64] = &[20, 30];
     pub const DIAMETER_CALLS: &[u64] = &[10, 20, 30];
     pub const RADIUS_CALLS: &[u64] = &[30];
     pub const NO_OP_CALLS: &[u64] = &[];

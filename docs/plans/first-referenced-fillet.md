@@ -83,7 +83,7 @@ consumer owns the comment and the role-to-parameter mapping.
   `cargo test --locked --test first_referenced_fillet capture_and_resolve`.
   [ADR 0001](../adr/0001-generated-reference.md) records the historical
   scope checks, tagged recipe encoding and replay claims.
-- [ ] Step 3 **[3]** — Connect the replay to keyed evaluators and cached
+- [x] Step 3 **[3]** — Connect the replay to keyed evaluators and cached
   results. Validate the graph before dispatch, including implied
   dependencies from references. Reject a disconnected cycle with no
   evaluator calls. Exercise a clean head with cached results and the
@@ -94,6 +94,13 @@ consumer owns the comment and the role-to-parameter mapping.
   Compare current outputs and reference outcomes with a fresh build of
   the same graph. Assert the radius-only and no-op call counts. Check
   `cargo test --locked --test first_referenced_fillet rebuild`.
+  The runtime schedules both the named reference's producer and the
+  role source as required inputs and validates each new result against
+  the upstream records the evaluator received. It assigns one revision
+  to the rebuilt results on commit. Reused results retain their original
+  revisions. The fixed graph evaluates at the head, with an empty
+  rollback marker. The caller retains historical result records for
+  browsing and capture.
 - [ ] Step 4 **[2]** — Exercise failure and retry on the same runtime.
   Fail 20 while also changing 40. Mark 20 failed and 30 blocked, retain
   their prior successful outputs as stale with their revisions, allow
