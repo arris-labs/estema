@@ -17,6 +17,12 @@ geometry-free fixture takes a historical pick through a parameter edit,
 reference replay and independent checking. The [worked rebuild](DATA-MODEL.md#worked-rebuild)
 and [capture decision](adr/0001-generated-reference.md) record the example.
 
+Rust split signature replay and independent checking were verified at
+`903ecd83c73cfa748c2a67c4f7916b5c7b3d3cde` with the focused runtime and
+checker tests and `tools/check.sh`. The [worked split](DATA-MODEL.md#split-and-lost-continuations)
+and [signature decision](adr/0002-split-signature.md) record the rule and
+fixture outcomes.
+
 ### Acceptance fixture — comment on an earlier operation
 
 1. In the mock, sketch 10 defines a 10 mm diameter, pad 20 produces its
@@ -41,23 +47,23 @@ and [capture decision](adr/0001-generated-reference.md) record the example.
    In both cases the consumer can explain what happened using caller IDs,
    and the pending comment causes no parameter write or evaluator call.
 
-Steps 1–3 run in the Rust fixture. Separate tests exercise unranked split
-and missing-continuation diagnostics, including blocked fillet dispatch.
-The comment replay for step 4 and its signature expectations remain open.
+All four steps run in the Rust fixture. The split sweep also checks that
+a unique signature selects edge 83, a tied split or deleted rim blocks
+fillet dispatch, and a pending comment on either unresolved head
+performs zero parameter writes and evaluator calls.
 
 ### Cycle acceptance progress
 
-| [Cycle 1 assertion](../SEED.md#6-core-features-and-acceptance) | Verified in the first Rust slice | Remaining evidence |
+| [Cycle 1 assertion](../SEED.md#6-core-features-and-acceptance) | Verified so far | Remaining evidence |
 | --- | --- | --- |
-| Incremental equivalence | Diameter, radius-only and no-op call counts. The successful incremental rebuild agrees with a fresh build. | Full reference sweep, including unique signature matching, tied signatures and merged lineages. |
+| Incremental equivalence | Diameter, radius-only, pad-only and no-op call counts. Incremental and fresh builds agree for the moved rim and the unique split. Tied signatures and a deleted continuation block the fillet. | A merged-lineage fixture in which both references resolve to the merged edge. |
 | Partial results and edits | A failed pad blocks the fillet while the independent feature updates. The runtime exposes stale outputs, preserves the snapshot on interruption and retries. A disconnected cycle is rejected before dispatch. | Suppression, restoration, rollback and atomic rejection of a cyclic authored edit. |
-| Persistence and checking | Recipe round-trip. The independent checker rejects a corrupt winner, candidate list, candidate order and loss blame. | Save and reload the authored graph, then reproduce the full sweep with fresh evaluators. |
+| Persistence and checking | Signed and legacy recipe round-trips. The independent checker rejects false winners on unique and tied splits, a corrupt candidate list, swapped candidates and incorrect loss blame. | Save and reload the authored graph, then reproduce the full sweep with fresh evaluators. |
 | Runtime parity | Shuffled graph input in Rust, the wasm core build, and the 0.1.0 planner example in an installed Python wheel. | Python replay, native/wasm report digest parity and a weak-provenance adapter. |
 | Consumer adapters | Geometry-free test adapter. | Arris bolt-pattern wall tracking and a named corpus selection that consumes a Laman sketch. |
 
-Next, settle the [signature rule](ideas/first-referenced-fillet.md#decision-for-the-human)
-with the split fixture and extend the Rust sweep to unique and tied
-signatures and merged lineages.
+Next, cover the merged-lineage case in the Rust sweep. Both original rim
+references must resolve to edge 84.
 
 ## Cycle 2 — the consumer gate
 

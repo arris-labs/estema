@@ -1,6 +1,6 @@
 # Idea: First referenced-fillet rebuild
 
-- Status: Accepted (A). The first slice landed. See the [worked rebuild](../DATA-MODEL.md#worked-rebuild) and [capture ADR](../adr/0001-generated-reference.md).
+- Status: Rounds 1 and 2 accepted (A) and implemented in Rust. Split-piece capture and authored deletion remain open. [Worked rebuild](../DATA-MODEL.md#worked-rebuild) · [Worked split](../DATA-MODEL.md#split-and-lost-continuations)
 - Raised: 2026-12-05
 - Prompt (verbatim from the human): “This is greenfield project, $idea what to start implementation from”
 
@@ -28,8 +28,8 @@ can silently edit the wrong geometry after a rebuild.
   [Acceptance and stack](../../SEED.md#6-core-features-and-acceptance) ·
   [Roadmap](../ROADMAP.md) · [Project rules](../../.agents/rules/project.md)
 - SEED §9 makes roles and provenance paths durable, and scopes dirty
-  tracking to features and their transitive dependants. The signature
-  rule, split-piece representation and deletion semantics are still open.
+  tracking to features and their transitive dependants. The split-piece
+  representation and authored deletion semantics are still open.
   [Kickoff decisions](../../SEED.md#9-decisions-at-kickoff)
 
 ## Options
@@ -109,12 +109,75 @@ settles which facts the caller must retain and which the recipe must
 carry across revisions. Update the glossary if the agreed contract
 introduces a distinct term for the retained result.
 
+### Round 2 — replay a pick made before a split
+
+The user picked edge 70 before the rim split. The resolver follows
+sketch 10's `circle` role, filters out face 86 and deduplicates the pad's
+ordered outputs to `[82, 83]`. The pending comment needs to distinguish a
+unique match from a choice the user must make. The resolver and checker
+report the ordered candidates separately from the winner.
+[Mock records](../../tests/fixtures/first_referenced_fillet.rs) ·
+[Resolver](../../src/reference.rs) · [Checker](../../crates/estema-check/src/lib.rs)
+
+**A — Match one adapter-defined measurement exactly.** Give an entity an
+optional signature consisting of a schema key and a signed 64-bit integer.
+The adapter owns the field, coordinate frame, unit and quantization rule
+identified by the key. A change to any of these requires a new key. For
+this mock, use `pad.rim.centroid_x_um.v1`, the edge centroid's x coordinate
+in the originating sketch frame, rounded to the nearest micrometre with
+halfway values rounded away from zero. The mock supplies integer values
+directly. Estema compares recorded integers with zero tolerance.
+
+Capture copies the picked entity's signature into the recipe. A recipe
+without the optional field still loads. For two or more candidates, require
+a saved signature and comparable signatures on **every** candidate. Resolve
+only when exactly one equals the saved value. A missing value, a different
+schema, zero matches or multiple matches gives ambiguity with the full
+ordered list. One descendant still resolves on lineage alone. An empty
+lineage still reports loss. [Reference contract](../../SEED.md#5-the-evaluator-and-reference-contracts)
+
+Proposed fixture values use the same saved recipe, with edge 70 at 0 µm.
+Each row replays against a prepared head.
+
+| Head | Evidence after following the role | Expected claim |
+| --- | --- | --- |
+| Unique split | 82 at −600 µm, 83 at 0 µm | Candidates `[82, 83]`, winner 83 |
+| Tie | 82 and 83 both at 0 µm | Ambiguous at 20, candidates `[82, 83]` |
+| Incomplete evidence | 82 has no measurement, 83 at 0 µm | Ambiguous at 20, candidates `[82, 83]` |
+| Deleted rim | No descendants. Edge 92 on the other role is at 0 µm. | Lost at 20, last matched sketch entity 9 |
+
+On the tied and deleted heads, replaying the comment must leave the
+diameter untouched and call zero evaluators. A rebuild that requires the
+same unresolved rim must block fillet 30. The independent checker should
+reject a claim that selects 82 on the unique head or 83 on the tied head.
+Estimate three plan steps for A, covering records and capture, resolver
+and consumer replay, and independent verification. Exact matching can
+leave a slightly displaced descendant ambiguous.
+
+**B — Accept a measurement within a tolerance.** Use the same records
+and frame, and define an inclusive tolerance for each schema in the
+persisted contract. Choose a candidate if exactly one falls within the
+band and every candidate is comparable. Two in-band values give ambiguity.
+This can accommodate drift but needs a justified band width and boundary
+fixtures for the resolver and checker. Estimate four plan steps.
+
+**Keep the original behavior.** Every split requests a user choice. This costs
+zero steps and leaves the Cycle 1 unique-match assertion open.
+
+2. **Q2 — Should Cycle 1 use option A for pre-split picks?** Yes accepts
+   the schema-keyed integer, the mock measurement and the exact-match
+   rule above. A exercises the required second-candidate win with a
+   comparison the checker can reproduce from recorded facts. Prefer B if
+   a consumer fixture demonstrates drift and supplies a meaningful tolerance.
+
+If accepted, record the rule and its boundary cases in a signature ADR
+and define signature comparability in the glossary.
+
 *Later*
 
-- ⚠ OPEN: What signature fields, units and tie rule distinguish split
-  candidates, and how does a recipe encode a pick on a particular
-  split piece? The maintainer can settle these with the split and repair
-  fixtures before freezing their public representation.
+- ⚠ OPEN: How does a recipe encode a pick on a particular split piece?
+  The maintainer can settle this with the repair fixture, which starts
+  from an explicit user choice after ambiguity.
 - ⚠ OPEN: What does deletion do when a producer has live dependants?
   The maintainer can settle this with the authored deletion fixture
   before exposing that edit.
@@ -123,5 +186,8 @@ introduces a distinct term for the retained result.
 
 - Q1 — Accepted option A. “$plan it” authorizes planning the first Rust
   replay. [ADR 0001](../adr/0001-generated-reference.md) records the
-  capture schema for that slice. The maintainer's later decisions above
-  cover signatures, split-piece recipes and authored deletion.
+  capture schema for that slice.
+- Q2 — “yes” accepts option A for picks made before a split. The
+  [signature ADR](../adr/0002-split-signature.md) records the comparison
+  and the [worked split](../DATA-MODEL.md#split-and-lost-continuations)
+  documents the Rust implementation.

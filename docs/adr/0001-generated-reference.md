@@ -78,6 +78,9 @@ feature, and loss includes the last matched origin when present. A
 checker can derive these claims without a historical result, evaluator or
 production resolver. This decision specifies the recipe encoding only.
 
-⚠ OPEN: The maintainer will settle signatures and split-piece recipes
-with the split and repair fixtures. The authored deletion decision
-belongs to the maintainer and the deletion fixture. [Idea](../ideas/first-referenced-fillet.md#decision-for-the-human)
+[ADR 0002](0002-split-signature.md) establishes the optional signature
+field for pre-split picks.
+
+⚠ OPEN: The maintainer will settle split-piece recipes with the repair
+fixture and authored deletion with the deletion fixture.
+[Idea](../ideas/first-referenced-fillet.md#decision-for-the-human)
