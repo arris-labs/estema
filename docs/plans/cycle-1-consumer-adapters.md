@@ -93,7 +93,7 @@ capture, deletion and repair, and Cycle 2 consumer session replay.
   eight captured named inputs and records what was dispatched. Exercise
   the bolt acceptance below with `-k bolt_pattern`. Include the source
   hole and variant in mismatch output.
-- [ ] Step 4 **[1]** — Run the complete consumer command and
+- [x] Step 4 **[1]** — Run the complete consumer command and
   `tools/check.sh`. Record the checkout SHAs, fixture parameters,
   selected corpus stage, evaluator calls and match counts in
   `tests/consumer/README.md`. Include the invocation from pinned clean
