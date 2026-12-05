@@ -113,6 +113,26 @@ both updated claims and rejects the former resolved claim for `other`.
 [Replay test](../tests/first_referenced_fillet.rs) ·
 [Checker test](../crates/estema-check/tests/first_referenced_fillet.rs)
 
+## Coarse origin history
+
+When a pad's history lists several plausible sketch origins for an output,
+the test adapter emits one `Generated` row per association in encounter
+order. It scopes each origin to the current sketch result supplied to
+the pad evaluator. After the pad height increases from 8 mm to 12 mm,
+the mock associates edge 83 with both `other` (11) and `circle` (9), face
+86 and edge 82 with `circle`, edge 83 again with `circle`, and edge 92
+with `other`.
+
+The saved edge 70 recipe follows `circle`. Replay filters out face 86
+and deduplicates edge 83, leaving `[83, 82]`. Both edges have the saved
+signature, so the claim reports ambiguity at pad 20 and blocks fillet 30
+on `rim`. Edge 92 has the same signature and stays outside the selected
+lineage. Removing the two associations between `circle` and edge 83
+leaves the inventory and signatures intact and resolves edge 82 with
+candidates `[82]`. The independent checker verifies both outcomes from
+their corresponding records. [Replay test](../tests/first_referenced_fillet.rs) ·
+[Checker test](../crates/estema-check/tests/first_referenced_fillet.rs)
+
 ## Authored graph persistence
 
 `AuthoredGraph` version 1 requires the `version`, `features` and
@@ -130,12 +150,13 @@ provenance and revision state belong to the live runtime.
 
 The saved graph fixture releases its prior runtime and rebinds fresh
 evaluators after reload. The fresh builds reproduce the moved rim, the
-diameter edit, unique and tied splits, merged lineages and loss. Each
-claim uses the rebuilt result scopes. The independent checker verifies
-the claims and detects changed winners, missing or swapped candidates
-and incorrect loss blame. Replaying the saved comment on the reloaded
-moved-rim head still resolves edge 81 and rebuilds `[10, 20, 30]` after
-the 12 mm diameter edit, with feature 40 reusing its output.
+diameter edit, unique and tied splits, merged lineages, loss and ambiguity
+from coarse origin history. Each claim uses the rebuilt result scopes.
+The independent checker verifies the claims and detects changed winners,
+missing or reversed candidates and incorrect blame. Replaying the saved
+comment on the reloaded moved-rim head still resolves edge 81 and rebuilds
+`[10, 20, 30]` after the 12 mm diameter edit, with feature 40 reusing its
+output.
 [Persistence decision](adr/0004-authored-graph-persistence.md) ·
 [Saved replay test](../crates/estema-check/tests/first_referenced_fillet.rs)
 

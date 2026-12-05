@@ -102,11 +102,14 @@ Cargo example runs the shared fillet sweep on native Rust and on
 shuffled feature storage and emits compact JSON with sorted object keys
 and preserved array order. The reports include dirty features, dispatch
 order, scoped reference claims and typed statuses with revisions. The
-host parity check compares SHA-256 digests and prints a unified diff on a
+weak-provenance case includes ordered candidates `[83, 82]`, ambiguity at
+pad 20 and a blocked fillet in both the incremental and fresh reports.
+Only the incremental report carries a stale fillet revision. The host
+parity check compares SHA-256 digests and prints a unified diff on a
 mismatch. [Replay example](../examples/report_parity.rs) ·
 [Parity check](../tools/check-report-parity.sh)
 
 ## Planned work
 
-A weak-provenance adapter, kernel-backed integration fixtures, and feature
-insertion, deletion and reorder are planned.
+Kernel-backed integration fixtures and feature insertion, deletion and
+reorder are planned.

@@ -62,6 +62,16 @@ The sweep includes incremental and fresh replay, shuffled feature
 storage, reversed split candidates, loss blame and last matched origin,
 and failed and blocked statuses with stale revisions. [Replay verification](ARCHITECTURE.md#native-and-wasm-replay-verification)
 
+Weak-provenance replay was verified at
+`0bad4ca4e067b88683ada82f2ab2aa266b694609`. The focused Rust runtime,
+checker and installed-wheel tests, standalone parity check and full gate
+passed. The updated native and Wasm reports matched at SHA-256
+`985257d7729c6cb8e155ca015b2763a3f0869d423123e5b6274a925befdda11f`.
+The geometry-free adapter yields ordered candidates `[83, 82]` and
+ambiguity at pad 20. Both rebuilds block fillet 30, and only the
+incremental run retains its stale result. The checker verifies the
+ambiguous claims and the precise-origin control. [Worked replay](DATA-MODEL.md#coarse-origin-history)
+
 ### Acceptance fixture — comment on an earlier operation
 
 1. In the mock, sketch 10 defines a 10 mm diameter, pad 20 produces its
@@ -97,12 +107,13 @@ either unresolved head performs zero parameter writes and evaluator calls.
 | --- | --- | --- |
 | Incremental equivalence | Diameter, radius-only, pad-only and no-op call counts. Incremental and fresh builds agree for the moved rim, the unique split and the merge of two rims into edge 84. Tied signatures and a deleted continuation block the fillet. | — |
 | Partial results and edits | A failed or suppressed pad blocks the fillet while the independent feature updates. The runtime exposes stale outputs, preserves the snapshot on interruption and retries. Restoration and inclusive rollback dispatch only eligible features. Cyclic authored edits are rejected atomically at the head and in the inactive suffix. | — |
-| Persistence and checking | The versioned authored graph preserves pending edits and activation. Fresh evaluators reproduce the moved rim, diameter edit, unique and tied splits, merge and loss after reload. The independent checker verifies the fresh claims and rejects false winners, missing or swapped candidates and incorrect loss blame. It also rejects a formerly resolved merge claim after removal of its origin row. | — |
-| Runtime parity | Rust and the installed Python wheel reproduce the shared replay expectations. Native and Wasm reports have matching digests, including call order, ordered candidates, statuses and blame. The replay checks cover shuffled graph input. | A weak-provenance adapter. |
+| Persistence and checking | The versioned authored graph preserves pending edits and activation. Fresh evaluators reproduce the moved rim, diameter edit, unique and tied splits, merge, loss and weak-provenance ambiguity after reload. The independent checker rejects false winners, missing or reversed candidates and incorrect blame. It also rejects a formerly resolved merge claim after removal of its origin row. | — |
+| Runtime parity | Rust and the installed Python wheel reproduce the shared replay expectations, including the weak-provenance adapter. Native and Wasm reports have matching digests, including call order, ordered candidates, statuses and blame. The replay checks cover shuffled graph input. | — |
 | Consumer adapters | Geometry-free test adapter. | Arris bolt-pattern wall tracking and a named corpus selection that consumes a Laman sketch. |
 
-Next, add a weak-provenance adapter to the Cycle 1 replay and verify its
-diagnostics across runtimes.
+The remaining Cycle 1 work is to track all eight Arris bolt-pattern walls
+by hole of origin across the recipe's rebuild variants, and to replay a
+named Arris corpus selection on a graph that consumes a Laman sketch.
 
 ## Cycle 2 — the consumer gate
 

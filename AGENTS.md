@@ -34,5 +34,6 @@ suppression and inclusive rollback with committed result visibility. Rust
 and Python callers can replay historical picks, save pending authored edits
 and reload the graph with fresh evaluators. The installed Python wheel runs
 the shared replay sweep, and native Rust and Wasm produce matching report
-digests for that sweep. The weak-provenance adapter and kernel-backed
-consumer fixtures are the remaining Cycle 1 work. [Roadmap](docs/ROADMAP.md#cycle-acceptance-progress)
+digests for that sweep, including the weak-provenance adapter. The
+kernel-backed Arris and Laman consumer fixtures are the remaining Cycle 1
+work. [Roadmap](docs/ROADMAP.md#cycle-acceptance-progress)
