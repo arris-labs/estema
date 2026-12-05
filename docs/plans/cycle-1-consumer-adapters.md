@@ -39,6 +39,9 @@ capture, deletion and repair, and Cycle 2 consumer session replay.
   exercises the recipe. Preserve source output order in each row.
   [Arris split order](../../../arris/docs/adr/0009-no-name-grammar-a-guaranteed-split-order.md) ·
   [Estema reference implementation](../../src/reference.rs)
+- Translate the bolt recipe's box and cylinder expressions into Python and
+  use the recipe's named targets and tools for the cuts. Check cylindrical
+  centres and radii to an absolute tolerance of `1e-9` mm.
 - Build wheels from pinned source checkouts supplied to the opt-in
   harness. Use Arris `f13c1f8513e0f177adc7463d321636e7fc304951` and
   Laman `7daa51ddbd62d5e28ea6bacd3d2141ca54dabaed` (`v0.4.0`).
@@ -81,7 +84,7 @@ capture, deletion and repair, and Cycle 2 consumer session replay.
   `Model.fillet` and verify the input against the script's geometric
   selection criterion in the test. Exercise the vase acceptance below
   with `-k vase`.
-- [ ] Step 3 **[2]** — Add `tests/consumer/test_bolt_pattern.py`. Read
+- [x] Step 3 **[2]** — Add `tests/consumer/test_bolt_pattern.py`. Read
   the pinned recipe's base parameters and variant overrides. Follow its
   box, eight cylinders and eight sequential cuts. Feature 10 builds
   the plate and tools in one Arris model and gives each tool wall a
