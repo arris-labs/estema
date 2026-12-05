@@ -92,6 +92,135 @@ fn authored_order_reports_graph_errors_before_precedence_errors() {
 }
 
 #[test]
+fn authored_dependencies_rebuild_only_affected_features() {
+    let mut features = fixture::authored_graph();
+    features.rotate_right(1);
+    let mut runtime = fixture::Runtime::new_ordered(features).unwrap();
+    let mock = fixture::Mock::default();
+    let mut evaluators = mock.evaluators();
+    runtime.rebuild(&mut evaluators).unwrap();
+    assert_eq!(mock.take_calls(), fixture::expected::FIRST_BUILD_CALLS);
+    let reused = [10, 20, 40].map(|id| (id, runtime.current_result(id).unwrap().clone()));
+
+    runtime.set_dependencies(30, vec![40]).unwrap();
+    assert_eq!(runtime.feature(30).unwrap().dependencies, [40]);
+    assert_eq!(runtime.dirty(), &[30].into());
+    let report = runtime.rebuild(&mut evaluators).unwrap();
+    assert_eq!(report.dirty, [30].into());
+    assert_eq!(report.order, [30]);
+    assert_eq!(mock.take_calls(), [30]);
+    assert_eq!(
+        report.references[&30]["rim"].candidates,
+        [fixture::expected::HEAD_WINNER]
+    );
+    for (id, previous) in &reused {
+        assert_eq!(runtime.current_result(*id), Some(previous));
+    }
+
+    let revision = runtime.revision();
+    runtime.set_dependencies(30, vec![40, 40, 40]).unwrap();
+    assert_eq!(runtime.feature(30).unwrap().dependencies, [40, 40, 40]);
+    let no_op = runtime.rebuild(&mut evaluators).unwrap();
+    assert!(no_op.dirty.is_empty());
+    assert!(no_op.order.is_empty());
+    assert_eq!(mock.take_calls(), fixture::expected::NO_OP_CALLS);
+    assert_eq!(runtime.revision(), revision);
+
+    set_parameter(&mut runtime, 40, "size_mm", 6);
+    let upstream_edit = runtime.rebuild(&mut evaluators).unwrap();
+    assert_eq!(upstream_edit.dirty, [30, 40].into());
+    assert_eq!(upstream_edit.order, [40, 30]);
+    assert_eq!(mock.take_calls(), [40, 30]);
+
+    runtime.set_dependencies(30, vec![]).unwrap();
+    let removed = runtime.rebuild(&mut evaluators).unwrap();
+    assert_eq!(removed.dirty, [30].into());
+    assert_eq!(removed.order, [30]);
+    assert_eq!(mock.take_calls(), [30]);
+    set_parameter(&mut runtime, 40, "size_mm", 7);
+    let independent_edit = runtime.rebuild(&mut evaluators).unwrap();
+    assert_eq!(independent_edit.dirty, [40].into());
+    assert_eq!(independent_edit.order, [40]);
+    assert_eq!(mock.take_calls(), [40]);
+}
+
+#[test]
+fn authored_dependencies_rejections_preserve_authored_and_committed_state() {
+    let mut features = fixture::authored_graph();
+    features.rotate_right(1);
+    let mut runtime = fixture::Runtime::new_ordered(features).unwrap();
+    let mock = fixture::Mock::default();
+    let mut evaluators = mock.evaluators();
+    runtime.rebuild(&mut evaluators).unwrap();
+    assert_eq!(mock.take_calls(), fixture::expected::FIRST_BUILD_CALLS);
+    set_parameter(&mut runtime, 40, "size_mm", 6);
+
+    let authored_order = runtime.authored_order().to_vec();
+    let authored = [10, 20, 30, 40].map(|id| {
+        (
+            runtime.feature(id).unwrap().clone(),
+            runtime.current_result(id).cloned(),
+            runtime.stale_result(id).cloned(),
+        )
+    });
+    let marker = runtime.rollback_marker();
+    let revision = runtime.revision();
+    let dirty = runtime.dirty().clone();
+    assert_eq!(dirty, [40].into());
+    for (id, dependencies, error) in [
+        (
+            20,
+            vec![10, 30],
+            EditError::Graph(GraphError::Cycle {
+                blocked: vec![20, 30],
+            }),
+        ),
+        (
+            40,
+            vec![20],
+            EditError::OrderViolation {
+                feature: 40,
+                dependency: 20,
+            },
+        ),
+        (
+            20,
+            vec![10, 99],
+            EditError::Graph(GraphError::UnknownDependency {
+                feature: 20,
+                dependency: 99,
+            }),
+        ),
+        (
+            99,
+            vec![10],
+            EditError::Graph(GraphError::UnknownChange(99)),
+        ),
+    ] {
+        assert_eq!(runtime.set_dependencies(id, dependencies), Err(error));
+        assert_eq!(mock.take_calls(), fixture::expected::NO_OP_CALLS);
+        assert_eq!(runtime.authored_order(), authored_order);
+        assert_eq!(runtime.rollback_marker(), marker);
+        assert_eq!(runtime.revision(), revision);
+        assert_eq!(runtime.dirty(), &dirty);
+        for (feature, current, stale) in &authored {
+            assert_eq!(runtime.feature(feature.id), Some(feature));
+            assert_eq!(runtime.current_result(feature.id), current.as_ref());
+            assert_eq!(runtime.stale_result(feature.id), stale.as_ref());
+        }
+    }
+
+    let report = runtime.rebuild(&mut evaluators).unwrap();
+    assert_eq!(report.dirty, [40].into());
+    assert_eq!(report.order, [40]);
+    assert_eq!(mock.take_calls(), [40]);
+    assert_eq!(
+        runtime.current_result(40).unwrap().output,
+        fixture::Output::Independent { size_mm: 6 }
+    );
+}
+
+#[test]
 fn fixture_schedule() {
     // The existing planner takes explicit edges. Include the named input's producer
     // when projecting the authored graph onto that API.

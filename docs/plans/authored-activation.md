@@ -63,7 +63,7 @@ Proposed Rust surface in [`src/runtime.rs`](../../src/runtime.rs):
   [the Rust integration target](../../tests/first_referenced_fillet.rs)
   for shuffled input, dispatch order and reference-implied precedence.
   Run `cargo test --locked -p estema --test first_referenced_fillet authored_order`.
-- [ ] Step 2 **[2]** — Add atomic explicit dependency replacement.
+- [x] Step 2 **[2]** — Add atomic explicit dependency replacement.
   Validate the whole prospective graph, including inactive features once
   activation is available, before mutating dependencies or pending work.
   Exercise successful replacement, duplicate edges and the error cases

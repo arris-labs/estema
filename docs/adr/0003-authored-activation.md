@@ -22,7 +22,8 @@ retains the planner's `GraphError`. `EditError::OrderViolation` identifies
 the feature and its dependency by caller ID. A rejected edit leaves the
 authored graph, pending edits and committed results intact. An accepted
 edge-set change dirties the edited feature and affects its transitive
-dependants. Duplicate edges count once.
+dependants. The feature retains the submitted dependency list. Duplicates
+and reordering count as the same edge set for scheduling and invalidation.
 
 The rollback marker selects an inclusive prefix ending at the specified
 feature. An empty marker selects the head. Suppression takes a feature

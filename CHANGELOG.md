@@ -16,6 +16,9 @@
   with `Runtime::authored_order`. `Runtime::new` derives history order from
   the planner. Ordered construction reports graph errors and precedence
   violations through `EditError`.
+- Replace explicit dependencies with `Runtime::set_dependencies`. Valid
+  changes rebuild the feature and its dependents. Graph or history order
+  errors preserve pending edits and committed results.
 - Report failed and blocked features alongside successful rebuilds. Read
   diagnostics through `RebuildReport::statuses` and retained outputs through
   `Runtime::stale_result`. An interrupted rebuild preserves the committed

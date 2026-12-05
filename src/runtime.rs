@@ -1,4 +1,4 @@
-//! Evaluate a fixed feature graph and cache its committed results.
+//! Evaluate an authored feature graph and cache its committed results.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -31,10 +31,14 @@ impl<Id: Copy + Ord, Parameters, RefId> Feature<Id, Parameters, RefId> {
         self.dependencies
             .iter()
             .copied()
-            .chain(self.references.values().flat_map(|input| {
-                let ReferencePath::GeneratedFromRole { source } = &input.recipe.path;
-                [input.recipe.producer, source.feature]
-            }))
+            .chain(self.reference_dependencies())
+    }
+
+    fn reference_dependencies(&self) -> impl Iterator<Item = Id> + '_ {
+        self.references.values().flat_map(|input| {
+            let ReferencePath::GeneratedFromRole { source } = &input.recipe.path;
+            [input.recipe.producer, source.feature]
+        })
     }
 }
 
@@ -151,7 +155,7 @@ pub struct RebuildReport<Id, RefId, Failure> {
     pub statuses: BTreeMap<Id, FeatureStatus<Id, RefId, Failure>>,
 }
 
-/// Authored features, pending parameter changes and the last committed results.
+/// Authored features, pending edits and the last committed results.
 pub struct Runtime<Id, Parameters, RefId, Output> {
     features: BTreeMap<Id, Feature<Id, Parameters, RefId>>,
     authored_order: Vec<Id>,
@@ -233,7 +237,7 @@ impl<Id: Copy + Ord, Parameters, RefId, Output> Runtime<Id, Parameters, RefId, O
         &self.authored_order
     }
 
-    /// Look up the authored feature, including any pending parameter change.
+    /// Look up the authored feature, including pending edits.
     pub fn feature(&self, id: Id) -> Option<&Feature<Id, Parameters, RefId>> {
         self.features.get(&id)
     }
@@ -294,6 +298,57 @@ impl<Id: Copy + Ord, Parameters, RefId, Output> Runtime<Id, Parameters, RefId, O
             feature.parameters = parameters;
             self.dirty.insert(id);
         }
+        Ok(())
+    }
+
+    /// Replace a feature's explicit dependencies after validating the whole graph.
+    ///
+    /// Named references still contribute their required edges. A change to the
+    /// explicit dependency set marks the feature for evaluation. The feature
+    /// retains the submitted list, so reordering or repeating dependencies
+    /// updates that list without scheduling evaluation.
+    pub fn set_dependencies(&mut self, id: Id, dependencies: Vec<Id>) -> Result<(), EditError<Id>> {
+        regeneration_order(
+            self.features.values().map(|feature| {
+                let required = if feature.id == id {
+                    dependencies
+                        .iter()
+                        .copied()
+                        .chain(feature.reference_dependencies())
+                        .collect()
+                } else {
+                    feature.required_dependencies().collect()
+                };
+                (feature.id, required)
+            }),
+            [],
+        )
+        .map_err(EditError::Graph)?;
+
+        // Only the replacement edges need a precedence check after graph validation.
+        let feature = self
+            .features
+            .get_mut(&id)
+            .ok_or(EditError::Graph(GraphError::UnknownChange(id)))?;
+        let preceding: BTreeSet<_> = self
+            .authored_order
+            .iter()
+            .take_while(|&&feature| feature != id)
+            .copied()
+            .collect();
+        if let Some(&dependency) = dependencies.iter().find(|dep| !preceding.contains(dep)) {
+            return Err(EditError::OrderViolation {
+                feature: id,
+                dependency,
+            });
+        }
+
+        let previous: BTreeSet<_> = feature.dependencies.iter().copied().collect();
+        let replacement: BTreeSet<_> = dependencies.iter().copied().collect();
+        if previous != replacement {
+            self.dirty.insert(id);
+        }
+        feature.dependencies = dependencies;
         Ok(())
     }
 
