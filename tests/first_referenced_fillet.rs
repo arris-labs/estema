@@ -905,6 +905,166 @@ fn persistence_record_rejects_unknown_activation_ids() {
 }
 
 #[test]
+fn persistence_reload_applies_pending_edits_and_restores_the_fillet() {
+    let ids = [40, 10, 20, 30];
+    let stored = {
+        let mut features = fixture::authored_graph();
+        features.rotate_right(1);
+        let mut saving = fixture::Runtime::new_ordered(features).unwrap();
+        let mock = fixture::Mock::default();
+        let head = saving.rebuild(&mut mock.evaluators()).unwrap();
+        assert_eq!(head.order, fixture::expected::FIRST_BUILD_CALLS);
+        assert_eq!(mock.take_calls(), fixture::expected::FIRST_BUILD_CALLS);
+
+        set_parameter(&mut saving, 40, "size_mm", 6);
+        saving.set_dependencies(30, vec![40]).unwrap();
+        saving.set_suppressed(20, true).unwrap();
+        saving.set_suppressed(30, true).unwrap();
+        saving.set_rollback_marker(Some(20)).unwrap();
+        let stored = serde_json::to_string(&saving.authored_graph()).unwrap();
+        assert!(mock.take_calls().is_empty());
+        assert_eq!(saving.dirty(), &[30, 40].into());
+        for id in ids {
+            assert!(saving.current_result(id).is_some());
+        }
+        stored
+    };
+
+    let decoded: AuthoredGraph<u64, fixture::Parameters, String> =
+        serde_json::from_str(&stored).unwrap();
+    let mut loaded = Runtime::<_, _, _, fixture::Output>::from_authored_graph(decoded).unwrap();
+    assert_eq!(loaded.authored_order(), ids);
+    assert_eq!(loaded.feature(40).unwrap().parameters["size_mm"], 6);
+    assert_eq!(loaded.feature(30).unwrap().dependencies, [40]);
+    assert_eq!(loaded.rollback_marker(), Some(20));
+    assert_eq!(loaded.is_suppressed(20), Some(true));
+    assert_eq!(loaded.is_suppressed(30), Some(true));
+    assert_eq!(loaded.revision(), 0);
+    assert_eq!(loaded.dirty(), &ids.into());
+    for id in ids {
+        assert!(loaded.current_result(id).is_none());
+        assert!(loaded.stale_result(id).is_none());
+    }
+
+    let mock = fixture::Mock::default();
+    let mut evaluators = mock.evaluators();
+    let at_marker = loaded.rebuild(&mut evaluators).unwrap();
+    assert_eq!(at_marker.dirty, ids.into());
+    assert_eq!(at_marker.order, [10, 40]);
+    assert_eq!(mock.take_calls(), [10, 40]);
+    assert_eq!(
+        loaded.current_result(40).unwrap().output,
+        fixture::Output::Independent { size_mm: 6 }
+    );
+    let suppressed = FeatureStatus::Suppressed {
+        stale_revision: None,
+    };
+    assert_eq!(at_marker.statuses[&20], suppressed);
+    assert_eq!(
+        at_marker.statuses[&30],
+        FeatureStatus::BeyondRollback {
+            stale_revision: None,
+        }
+    );
+
+    loaded.set_rollback_marker(None).unwrap();
+    let at_head = loaded.rebuild(&mut evaluators).unwrap();
+    assert_eq!(at_head.dirty, [30].into());
+    assert!(at_head.order.is_empty());
+    assert!(mock.take_calls().is_empty());
+    assert_eq!(at_head.statuses[&20], suppressed);
+    assert_eq!(at_head.statuses[&30], suppressed);
+
+    loaded.set_suppressed(30, false).unwrap();
+    let blocked = loaded.rebuild(&mut evaluators).unwrap();
+    assert_eq!(blocked.dirty, [30].into());
+    assert!(blocked.order.is_empty());
+    assert!(mock.take_calls().is_empty());
+    assert_eq!(
+        blocked.statuses[&30],
+        FeatureStatus::Blocked {
+            stale_revision: None,
+            reason: BlockReason::Upstream { features: vec![20] },
+        }
+    );
+
+    loaded.set_suppressed(20, false).unwrap();
+    let restored = loaded.rebuild(&mut evaluators).unwrap();
+    assert_eq!(restored.dirty, [20, 30].into());
+    assert_eq!(restored.order, [20, 30]);
+    assert_eq!(mock.take_calls(), [20, 30]);
+    let pad = loaded.current_result(20).unwrap();
+    let winner = fixture::expected::HEAD_WINNER;
+    assert_eq!(pad.record.scope.revision, loaded.revision());
+    assert_eq!(
+        restored.references[&30]["rim"].outcome,
+        ReferenceOutcome::Resolved {
+            entity: pad.record.scope.entity(winner),
+        }
+    );
+    assert_eq!(
+        loaded.current_result(30).unwrap().output,
+        fixture::Output::Fillet {
+            radius_mm: 1,
+            rim: winner,
+        }
+    );
+}
+
+#[test]
+fn persistence_reload_retries_after_binding_the_saved_evaluator() {
+    let saving = fixture::Runtime::new_ordered(fixture::authored_graph()).unwrap();
+    let stored = serde_json::to_string(&saving.authored_graph()).unwrap();
+    let decoded: AuthoredGraph<u64, fixture::Parameters, String> =
+        serde_json::from_str(&stored).unwrap();
+    let mut loaded = Runtime::<_, _, _, fixture::Output>::from_authored_graph(decoded).unwrap();
+    let mock = fixture::Mock::default();
+    let mut evaluators = mock.evaluators();
+    let pad = evaluators.remove("pad").unwrap();
+
+    let unbound = loaded.rebuild(&mut evaluators).unwrap();
+    assert_eq!(unbound.dirty, [10, 20, 30, 40].into());
+    assert_eq!(unbound.order, [10, 40]);
+    assert_eq!(mock.take_calls(), [10, 40]);
+    assert_eq!(
+        unbound.statuses[&20],
+        FeatureStatus::Failed {
+            stale_revision: None,
+            failure: FeatureFailure::MissingEvaluator { key: "pad".into() },
+        }
+    );
+    assert_eq!(
+        unbound.statuses[&30],
+        FeatureStatus::Blocked {
+            stale_revision: None,
+            reason: BlockReason::Upstream { features: vec![20] },
+        }
+    );
+    assert_eq!(loaded.dirty(), &[20, 30].into());
+
+    evaluators.insert("pad".into(), pad);
+    let retry = loaded.rebuild(&mut evaluators).unwrap();
+    assert_eq!(retry.dirty, [20, 30].into());
+    assert_eq!(retry.order, [20, 30]);
+    assert_eq!(mock.take_calls(), [20, 30]);
+    for id in [20, 30] {
+        assert_eq!(
+            retry.statuses[&id],
+            FeatureStatus::Current {
+                revision: loaded.revision(),
+            }
+        );
+    }
+
+    let revision = loaded.revision();
+    let no_op = loaded.rebuild(&mut evaluators).unwrap();
+    assert!(no_op.dirty.is_empty());
+    assert!(no_op.order.is_empty());
+    assert!(mock.take_calls().is_empty());
+    assert_eq!(loaded.revision(), revision);
+}
+
+#[test]
 fn fixture_schedule() {
     // The existing planner takes explicit edges. Include the named input's producer
     // when projecting the authored graph onto that API.

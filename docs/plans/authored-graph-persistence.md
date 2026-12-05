@@ -69,7 +69,7 @@ contracts.
   `docs/adr/0004-authored-graph-persistence.md` and register it in the
   [ADR index](../adr/README.md). Run
   `cargo test --locked -p estema --test first_referenced_fillet persistence_record`.
-- [ ] Step 2 **[2]** — Exercise export from a warm runtime with pending
+- [x] Step 2 **[2]** — Exercise export from a warm runtime with pending
   parameter, dependency and activation edits, and reload before rebuild.
   Check restored edits, empty caches and activation dispatch, including
   return to the head and restoration. Exercise missing evaluator binding
