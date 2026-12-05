@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 
 use estema::reference::{
@@ -103,6 +103,7 @@ pub const EDITED: Revision = Revision {
 
 pub const LOST: Revision = Revision {
     id: 4,
+    height_mm: 9,
     pad_inventory: &[(92, "edge")],
     pad_generated: &[(11, &[92])],
     ..EDITED
@@ -110,6 +111,7 @@ pub const LOST: Revision = Revision {
 
 pub const SPLIT: Revision = Revision {
     id: 5,
+    height_mm: 10,
     pad_inventory: &[(83, "edge"), (92, "edge"), (86, "face"), (82, "edge")],
     pad_generated: &[(9, &[82, 82, 86]), (11, &[92]), (9, &[83, 82])],
     ..EDITED
@@ -213,9 +215,15 @@ pub enum Output {
     Independent { size_mm: u32 },
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Failure {
+    PadRejected,
+}
+
 #[derive(Default)]
 pub struct Mock {
     calls: RefCell<Vec<u64>>,
+    pad_error: Cell<Option<EvaluationError<Failure>>>,
 }
 
 impl Mock {
@@ -223,7 +231,16 @@ impl Mock {
         self.calls.take()
     }
 
-    pub fn evaluators(&self) -> runtime::Evaluators<'_, u64, Parameters, Output, ()> {
+    pub fn fail_next_pad(&self) {
+        self.pad_error
+            .set(Some(EvaluationError::Failed(Failure::PadRejected)));
+    }
+
+    pub fn interrupt_next_pad(&self) {
+        self.pad_error.set(Some(EvaluationError::Interrupted));
+    }
+
+    pub fn evaluators(&self) -> runtime::Evaluators<'_, u64, Parameters, Output, Failure> {
         let mut evaluators = runtime::Evaluators::new();
         for feature in &GRAPH {
             let key = feature.evaluator;
@@ -236,7 +253,7 @@ impl Mock {
         &self,
         key: &str,
         input: Evaluation<'_, u64, Parameters, Output>,
-    ) -> Result<EvaluationOutput<u64, Output>, EvaluationError<()>> {
+    ) -> Result<EvaluationOutput<u64, Output>, EvaluationError<Failure>> {
         self.calls.borrow_mut().push(input.feature);
         let parameters = input.parameters;
         let output = match key {
@@ -254,12 +271,15 @@ impl Mock {
                 });
             }
             "pad" => {
+                if let Some(error) = self.pad_error.take() {
+                    return Err(error);
+                }
                 let height_mm = parameters["height_mm"];
                 let sketch = input.upstream[&10];
                 let Output::Sketch { diameter_mm } = sketch.output else {
                     panic!("pad requires the sketch output");
                 };
-                let revision = [HISTORICAL, HEAD, EDITED]
+                let revision = [HISTORICAL, HEAD, EDITED, LOST, SPLIT]
                     .into_iter()
                     .find(|row| row.diameter_mm == diameter_mm && row.height_mm == height_mm)
                     .expect("fixture pad dimensions");
@@ -311,4 +331,8 @@ pub mod expected {
     pub const DIAMETER_CALLS: &[u64] = &[10, 20, 30];
     pub const RADIUS_CALLS: &[u64] = &[30];
     pub const NO_OP_CALLS: &[u64] = &[];
+    pub const FAILED_PAD_CALLS: &[u64] = &[20, 40];
+    pub const INTERRUPTED_CALLS: &[u64] = &[10, 20];
+    pub const LOST_CALLS: &[u64] = &[10, 20];
+    pub const SPLIT_CALLS: &[u64] = &[20];
 }

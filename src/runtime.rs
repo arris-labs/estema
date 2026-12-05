@@ -81,42 +81,60 @@ pub enum EvaluationError<Failure> {
 
 /// A rebuild that could not commit its staged results.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum RebuildError<Id, RefId, Failure> {
+pub enum RebuildError<Id> {
     Graph(GraphError<Id>),
     RevisionExhausted,
-    MissingEvaluator {
-        feature: Id,
-        key: String,
-    },
-    MissingUpstream {
-        feature: Id,
-        upstream: Id,
-    },
+    Interrupted { feature: Id },
+}
+
+/// Failure of a feature in a rebuild that committed partial results.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FeatureFailure<Id, Failure> {
+    MissingEvaluator { key: String },
+    Evaluation(Failure),
+    InvalidResult(ReferenceError<Id>),
+}
+
+/// A required input that prevented evaluator dispatch.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BlockReason<Id, RefId> {
+    /// Direct dependencies with no current result, in feature ID order.
+    Upstream { features: Vec<Id> },
     InvalidReference {
-        feature: Id,
+        name: String,
         reference: RefId,
         error: ReferenceError<Id>,
     },
-    Unresolved {
-        feature: Id,
-        report: Box<ReferenceReport<Id, RefId>>,
+    /// The named input's lost or ambiguous claim is in the report's references.
+    UnresolvedReference { name: String },
+}
+
+/// The result available for a feature after a rebuild commits.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FeatureStatus<Id, RefId, Failure> {
+    Current {
+        revision: ResultRevision,
     },
-    InvalidResult(ReferenceError<Id>),
     Failed {
-        feature: Id,
-        failure: Failure,
+        stale_revision: Option<ResultRevision>,
+        failure: FeatureFailure<Id, Failure>,
     },
-    Interrupted {
-        feature: Id,
+    Blocked {
+        stale_revision: Option<ResultRevision>,
+        reason: BlockReason<Id, RefId>,
     },
 }
 
-/// The planned dirty features, evaluator dispatch order and reference claims.
+/// The outcome of a committed rebuild, including any partial results.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RebuildReport<Id, RefId> {
+pub struct RebuildReport<Id, RefId, Failure> {
     pub dirty: BTreeSet<Id>,
+    /// Evaluator calls in dispatch order, including callbacks that failed.
     pub order: Vec<Id>,
+    /// Replay claims produced during this run, including lost or ambiguous inputs.
     pub references: BTreeMap<Id, BTreeMap<String, ReferenceReport<Id, RefId>>>,
+    /// Committed statuses for every authored feature, including reused results.
+    pub statuses: BTreeMap<Id, FeatureStatus<Id, RefId, Failure>>,
 }
 
 /// Authored features, pending parameter changes and the last committed results.
@@ -125,6 +143,7 @@ pub struct Runtime<Id, Parameters, RefId, Output> {
     dirty: BTreeSet<Id>,
     revision: ResultRevision,
     results: BTreeMap<Id, CachedResult<Id, Output>>,
+    unavailable: BTreeSet<Id>,
 }
 
 impl<Id: Copy + Ord, Parameters, RefId, Output> Runtime<Id, Parameters, RefId, Output> {
@@ -148,6 +167,7 @@ impl<Id: Copy + Ord, Parameters, RefId, Output> Runtime<Id, Parameters, RefId, O
             features,
             revision: 0,
             results: BTreeMap::new(),
+            unavailable: BTreeSet::new(),
         })
     }
 
@@ -166,18 +186,29 @@ impl<Id: Copy + Ord, Parameters, RefId, Output> Runtime<Id, Parameters, RefId, O
         None
     }
 
-    /// The feature IDs directly marked for evaluation.
+    /// Features marked for evaluation by edits or a prior failed or blocked run.
     /// The rebuild report also includes their transitive dependents.
     pub fn dirty(&self) -> &BTreeSet<Id> {
         &self.dirty
     }
 
-    /// Get an output from the committed snapshot.
+    /// Get a current output from the committed snapshot.
     pub fn current_result(&self, id: Id) -> Option<&CachedResult<Id, Output>> {
+        if self.unavailable.contains(&id) {
+            return None;
+        }
         self.results.get(&id)
     }
 
-    /// Resolve a standalone recipe against the committed results.
+    /// Get the last successful output of a failed or blocked feature for display.
+    pub fn stale_result(&self, id: Id) -> Option<&CachedResult<Id, Output>> {
+        if self.unavailable.contains(&id) {
+            return self.results.get(&id);
+        }
+        None
+    }
+
+    /// Resolve a standalone recipe against the current results.
     pub fn resolve<ReferenceId>(
         &self,
         reference: ReferenceId,
@@ -205,11 +236,12 @@ impl<Id: Copy + Ord, Parameters, RefId, Output> Runtime<Id, Parameters, RefId, O
     }
 
     /// Run the dirty features with the evaluators registered by key.
-    /// Rebuilt results share a new revision. Cached upstream results retain theirs.
+    /// Successful results share a new revision. Failed or blocked features stay
+    /// dirty. Interruption preserves the committed snapshot and pending changes.
     pub fn rebuild<Failure>(
         &mut self,
         evaluators: &mut Evaluators<'_, Id, Parameters, Output, Failure>,
-    ) -> Result<RebuildReport<Id, RefId>, RebuildError<Id, RefId, Failure>>
+    ) -> Result<RebuildReport<Id, RefId, Failure>, RebuildError<Id>>
     where
         RefId: Clone,
     {
@@ -220,10 +252,25 @@ impl<Id: Copy + Ord, Parameters, RefId, Output> Runtime<Id, Parameters, RefId, O
             self.dirty.iter().copied(),
         )
         .map_err(RebuildError::Graph)?;
+        let dirty: BTreeSet<_> = order.iter().copied().collect();
+        let statuses = self
+            .results
+            .iter()
+            .filter(|(id, _)| !dirty.contains(id))
+            .map(|(&id, result)| {
+                (
+                    id,
+                    FeatureStatus::Current {
+                        revision: result.record.scope.revision,
+                    },
+                )
+            })
+            .collect();
         let mut report = RebuildReport {
-            dirty: order.iter().copied().collect(),
+            dirty,
             order: Vec::new(),
             references: BTreeMap::new(),
+            statuses,
         };
         if order.is_empty() {
             return Ok(report);
@@ -233,65 +280,118 @@ impl<Id: Copy + Ord, Parameters, RefId, Output> Runtime<Id, Parameters, RefId, O
             .checked_add(1)
             .ok_or(RebuildError::RevisionExhausted)?;
         let mut staged = BTreeMap::<Id, CachedResult<Id, Output>>::new();
-        for id in order {
+        'feature: for id in order {
             let feature = self
                 .features
                 .get(&id)
                 .ok_or(RebuildError::Graph(GraphError::UnknownChange(id)))?;
-            let lookup = |id| staged.get(&id).or_else(|| self.results.get(&id));
-            let upstream = feature
-                .required_dependencies()
-                .collect::<BTreeSet<_>>()
-                .into_iter()
-                .map(|upstream| {
-                    lookup(upstream).map(|result| (upstream, result)).ok_or(
-                        RebuildError::MissingUpstream {
-                            feature: id,
-                            upstream,
-                        },
-                    )
-                })
-                .collect::<Result<BTreeMap<_, _>, _>>()?;
+            let stale_revision = self
+                .results
+                .get(&id)
+                .map(|result| result.record.scope.revision);
+            let lookup = |producer| {
+                if report.dirty.contains(&producer) {
+                    staged.get(&producer)
+                } else {
+                    self.current_result(producer)
+                }
+            };
+            let mut upstream = BTreeMap::new();
+            let mut missing = Vec::new();
+            for dependency in feature.required_dependencies().collect::<BTreeSet<_>>() {
+                if let Some(result) = lookup(dependency) {
+                    upstream.insert(dependency, result);
+                } else {
+                    missing.push(dependency);
+                }
+            }
+            if !missing.is_empty() {
+                report.statuses.insert(
+                    id,
+                    FeatureStatus::Blocked {
+                        stale_revision,
+                        reason: BlockReason::Upstream { features: missing },
+                    },
+                );
+                continue;
+            }
             let mut inputs = BTreeMap::new();
-            let mut references = BTreeMap::new();
             for (name, input) in &feature.references {
-                let claim = resolve_reference(input.id.clone(), &input.recipe, |producer| {
+                let claim = match resolve_reference(input.id.clone(), &input.recipe, |producer| {
                     lookup(producer).map(|result| &result.record)
-                })
-                .map_err(|error| RebuildError::InvalidReference {
-                    feature: id,
-                    reference: input.id.clone(),
-                    error,
-                })?;
-                let ReferenceOutcome::Resolved { entity } = claim.outcome else {
-                    return Err(RebuildError::Unresolved {
-                        feature: id,
-                        report: Box::new(claim),
-                    });
+                }) {
+                    Ok(claim) => claim,
+                    Err(error) => {
+                        report.statuses.insert(
+                            id,
+                            FeatureStatus::Blocked {
+                                stale_revision,
+                                reason: BlockReason::InvalidReference {
+                                    name: name.clone(),
+                                    reference: input.id.clone(),
+                                    error,
+                                },
+                            },
+                        );
+                        continue 'feature;
+                    }
+                };
+                let entity = match claim.outcome {
+                    ReferenceOutcome::Resolved { entity } => Some(entity),
+                    ReferenceOutcome::Lost { .. } | ReferenceOutcome::Ambiguous { .. } => None,
+                };
+                report
+                    .references
+                    .entry(id)
+                    .or_default()
+                    .insert(name.clone(), claim);
+                let Some(entity) = entity else {
+                    report.statuses.insert(
+                        id,
+                        FeatureStatus::Blocked {
+                            stale_revision,
+                            reason: BlockReason::UnresolvedReference { name: name.clone() },
+                        },
+                    );
+                    continue 'feature;
                 };
                 inputs.insert(name.clone(), entity);
-                references.insert(name.clone(), claim);
             }
 
-            let evaluate = evaluators.get_mut(&feature.evaluator).ok_or_else(|| {
-                RebuildError::MissingEvaluator {
-                    feature: id,
-                    key: feature.evaluator.clone(),
-                }
-            })?;
-            let evaluated = evaluate(Evaluation {
+            let Some(evaluate) = evaluators.get_mut(&feature.evaluator) else {
+                report.statuses.insert(
+                    id,
+                    FeatureStatus::Failed {
+                        stale_revision,
+                        failure: FeatureFailure::MissingEvaluator {
+                            key: feature.evaluator.clone(),
+                        },
+                    },
+                );
+                continue;
+            };
+            report.order.push(id);
+            let evaluated = match evaluate(Evaluation {
                 feature: id,
                 parameters: &feature.parameters,
                 inputs: &inputs,
                 upstream: &upstream,
-            })
-            .map_err(|error| match error {
-                EvaluationError::Failed(failure) => RebuildError::Failed {
-                    feature: id,
-                    failure,
-                },
-                EvaluationError::Interrupted => RebuildError::Interrupted { feature: id },
-            })?;
+            }) {
+                Ok(evaluated) => evaluated,
+                Err(EvaluationError::Failed(failure)) => {
+                    report.statuses.insert(
+                        id,
+                        FeatureStatus::Failed {
+                            stale_revision,
+                            failure: FeatureFailure::Evaluation(failure),
+                        },
+                    );
+                    continue;
+                }
+                Err(EvaluationError::Interrupted) => {
+                    return Err(RebuildError::Interrupted { feature: id });
+                }
+            };
             let record = ResultRecord {
                 scope: ResultScope {
                     producer: id,
@@ -301,9 +401,18 @@ impl<Id: Copy + Ord, Parameters, RefId, Output> Runtime<Id, Parameters, RefId, O
                 roles: evaluated.roles,
                 generated: evaluated.generated,
             };
-            record
-                .validate(|producer| upstream.get(&producer).map(|result| &result.record))
-                .map_err(RebuildError::InvalidResult)?;
+            if let Err(error) =
+                record.validate(|producer| upstream.get(&producer).map(|result| &result.record))
+            {
+                report.statuses.insert(
+                    id,
+                    FeatureStatus::Failed {
+                        stale_revision,
+                        failure: FeatureFailure::InvalidResult(error),
+                    },
+                );
+                continue;
+            }
             staged.insert(
                 id,
                 CachedResult {
@@ -311,14 +420,19 @@ impl<Id: Copy + Ord, Parameters, RefId, Output> Runtime<Id, Parameters, RefId, O
                     output: evaluated.output,
                 },
             );
-            report.order.push(id);
-            if !references.is_empty() {
-                report.references.insert(id, references);
-            }
+            report
+                .statuses
+                .insert(id, FeatureStatus::Current { revision });
         }
+        self.unavailable = report
+            .dirty
+            .iter()
+            .copied()
+            .filter(|id| !staged.contains_key(id))
+            .collect();
         self.results.extend(staged);
         self.revision = revision;
-        self.dirty.clear();
+        self.dirty.clone_from(&self.unavailable);
         Ok(report)
     }
 }

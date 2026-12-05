@@ -4,6 +4,7 @@ use estema::reference::{
     ResultRecord, ResultScope, RoleRef, capture_reference, resolve_reference,
 };
 use estema::regeneration_order;
+use estema::runtime::{BlockReason, FeatureFailure, FeatureStatus, RebuildError};
 use serde_json::json;
 
 #[path = "fixtures/first_referenced_fillet.rs"]
@@ -264,6 +265,19 @@ fn result_without_revisions(runtime: &fixture::Runtime, feature: u64) -> ResultR
     record
 }
 
+fn assert_same_current_results(runtime: &fixture::Runtime, fresh: &fixture::Runtime) {
+    for feature in &fixture::GRAPH {
+        assert_eq!(
+            runtime.current_result(feature.id).unwrap().output,
+            fresh.current_result(feature.id).unwrap().output
+        );
+        assert_eq!(
+            result_without_revisions(runtime, feature.id),
+            result_without_revisions(fresh, feature.id)
+        );
+    }
+}
+
 #[test]
 fn rebuild_replays_historical_pick_through_incremental_and_fresh_runs() {
     let mut graph = fixture::authored_graph();
@@ -358,16 +372,7 @@ fn rebuild_replays_historical_pick_through_incremental_and_fresh_runs() {
     let mut fresh = fixture::Runtime::new(authored).unwrap();
     let fresh_report = fresh.rebuild(&mut evaluators).unwrap();
     assert_eq!(mock.take_calls(), fixture::expected::FIRST_BUILD_CALLS);
-    for feature in &fixture::GRAPH {
-        assert_eq!(
-            runtime.current_result(feature.id).unwrap().output,
-            fresh.current_result(feature.id).unwrap().output
-        );
-        assert_eq!(
-            result_without_revisions(&runtime, feature.id),
-            result_without_revisions(&fresh, feature.id)
-        );
-    }
+    assert_same_current_results(&runtime, &fresh);
     let fresh_claim = &fresh_report.references[&30]["rim"];
     assert_eq!(claim.reference, fresh_claim.reference);
     assert_eq!(claim.source, fresh_claim.source);
@@ -403,4 +408,202 @@ fn rebuild_replays_historical_pick_through_incremental_and_fresh_runs() {
     assert_eq!(no_op.order, fixture::expected::NO_OP_CALLS);
     assert_eq!(mock.take_calls(), fixture::expected::NO_OP_CALLS);
     assert_eq!(runtime.revision(), revision);
+}
+
+#[test]
+fn partial_results_commit_independent_work_and_retry_the_failed_branch() {
+    let mut runtime = fixture::Runtime::new(fixture::authored_graph()).unwrap();
+    let mock = fixture::Mock::default();
+    let mut evaluators = mock.evaluators();
+    runtime.rebuild(&mut evaluators).unwrap();
+    assert_eq!(mock.take_calls(), fixture::expected::FIRST_BUILD_CALLS);
+    let [sketch, pad, fillet, independent] =
+        [10, 20, 30, 40].map(|id| runtime.current_result(id).unwrap().clone());
+
+    set_parameter(&mut runtime, 20, "height_mm", fixture::HISTORICAL.height_mm);
+    set_parameter(&mut runtime, 40, "size_mm", 6);
+    mock.fail_next_pad();
+    let report = runtime.rebuild(&mut evaluators).unwrap();
+    assert_eq!(report.dirty, [20, 30, 40].into());
+    assert_eq!(report.order, fixture::expected::FAILED_PAD_CALLS);
+    assert_eq!(mock.take_calls(), fixture::expected::FAILED_PAD_CALLS);
+    assert_eq!(
+        report.statuses[&20],
+        FeatureStatus::Failed {
+            stale_revision: Some(pad.record.scope.revision),
+            failure: FeatureFailure::Evaluation(fixture::Failure::PadRejected),
+        }
+    );
+    assert_eq!(
+        report.statuses[&30],
+        FeatureStatus::Blocked {
+            stale_revision: Some(fillet.record.scope.revision),
+            reason: BlockReason::Upstream { features: vec![20] },
+        }
+    );
+    assert_eq!(runtime.stale_result(20), Some(&pad));
+    assert_eq!(runtime.stale_result(30), Some(&fillet));
+    assert!(runtime.current_result(20).is_none());
+    assert!(runtime.current_result(30).is_none());
+    assert!(report.references.is_empty());
+    assert_eq!(
+        runtime.resolve(COMMENT_REFERENCE, &capture_historical_recipe()),
+        Err(ReferenceError::MissingResult { producer: 20 })
+    );
+    assert_eq!(runtime.current_result(10), Some(&sketch));
+    assert_eq!(
+        report.statuses[&10],
+        FeatureStatus::Current {
+            revision: sketch.record.scope.revision
+        }
+    );
+    assert!(runtime.stale_result(40).is_none());
+    let updated = runtime.current_result(40).unwrap().clone();
+    assert_eq!(updated.output, fixture::Output::Independent { size_mm: 6 });
+    assert!(updated.record.scope.revision > independent.record.scope.revision);
+    assert_eq!(
+        report.statuses[&40],
+        FeatureStatus::Current {
+            revision: updated.record.scope.revision
+        }
+    );
+    assert_eq!(runtime.dirty(), &[20, 30].into());
+
+    let retry = runtime.rebuild(&mut evaluators).unwrap();
+    assert_eq!(retry.dirty, [20, 30].into());
+    assert_eq!(retry.order, fixture::expected::PAD_HEIGHT_CALLS);
+    assert_eq!(mock.take_calls(), fixture::expected::PAD_HEIGHT_CALLS);
+    assert_eq!(runtime.current_result(40), Some(&updated));
+    assert!(runtime.dirty().is_empty());
+    for id in [20, 30] {
+        assert!(runtime.stale_result(id).is_none());
+        assert_eq!(
+            retry.statuses[&id],
+            FeatureStatus::Current {
+                revision: runtime.revision()
+            }
+        );
+    }
+    assert_eq!(
+        runtime.current_result(30).unwrap().output,
+        fixture::Output::Fillet {
+            radius_mm: 1,
+            rim: fixture::expected::HISTORICAL_PICK
+        }
+    );
+}
+
+#[test]
+fn partial_results_discard_interrupted_work_and_retry_from_the_snapshot() {
+    let graph = fixture::authored_graph();
+    let mut runtime = fixture::Runtime::new(graph.clone()).unwrap();
+    let mock = fixture::Mock::default();
+    let mut evaluators = mock.evaluators();
+    runtime.rebuild(&mut evaluators).unwrap();
+    assert_eq!(mock.take_calls(), fixture::expected::FIRST_BUILD_CALLS);
+    let before = [10, 20, 30, 40].map(|id| runtime.current_result(id).unwrap().clone());
+    let revision = runtime.revision();
+
+    set_parameter(&mut runtime, 10, "diameter_mm", fixture::EDITED.diameter_mm);
+    mock.interrupt_next_pad();
+    assert_eq!(
+        runtime.rebuild(&mut evaluators),
+        Err(RebuildError::Interrupted { feature: 20 })
+    );
+    assert_eq!(mock.take_calls(), fixture::expected::INTERRUPTED_CALLS);
+    assert_eq!(runtime.revision(), revision);
+    for result in &before {
+        let id = result.record.scope.producer;
+        assert_eq!(runtime.current_result(id), Some(result));
+        assert!(runtime.stale_result(id).is_none());
+    }
+    assert_eq!(runtime.dirty(), &[10].into());
+    assert_eq!(runtime.feature(10).unwrap().parameters["diameter_mm"], 12);
+
+    let retry = runtime.rebuild(&mut evaluators).unwrap();
+    assert_eq!(retry.order, fixture::expected::DIAMETER_CALLS);
+    assert_eq!(mock.take_calls(), fixture::expected::DIAMETER_CALLS);
+    assert_eq!(runtime.revision(), revision + 1);
+    assert!(runtime.dirty().is_empty());
+    let mut fresh = fixture::Runtime::new(graph).unwrap();
+    set_parameter(&mut fresh, 10, "diameter_mm", fixture::EDITED.diameter_mm);
+    let fresh_report = fresh.rebuild(&mut evaluators).unwrap();
+    assert_eq!(mock.take_calls(), fixture::expected::FIRST_BUILD_CALLS);
+    assert_same_current_results(&runtime, &fresh);
+    for (model, report) in [(&runtime, retry), (&fresh, fresh_report)] {
+        let claim = &report.references[&30]["rim"];
+        assert_eq!(claim.reference, fixture::FILLET_REFERENCE);
+        assert_eq!(claim.candidates, [fixture::expected::EDITED_WINNER]);
+        assert_eq!(
+            claim.outcome,
+            ReferenceOutcome::Resolved {
+                entity: model
+                    .current_result(20)
+                    .unwrap()
+                    .record
+                    .scope
+                    .entity(fixture::expected::EDITED_WINNER),
+            }
+        );
+    }
+}
+
+#[test]
+fn partial_results_keep_lost_and_ambiguous_reference_claims() {
+    let mut runtime = fixture::Runtime::new(fixture::authored_graph()).unwrap();
+    let mock = fixture::Mock::default();
+    let mut evaluators = mock.evaluators();
+    runtime.rebuild(&mut evaluators).unwrap();
+    assert_eq!(mock.take_calls(), fixture::expected::FIRST_BUILD_CALLS);
+    let fillet = runtime.current_result(30).unwrap().clone();
+    set_parameter(&mut runtime, 10, "diameter_mm", fixture::EDITED.diameter_mm);
+
+    for (height, calls, candidates, ambiguous) in [
+        (
+            fixture::LOST.height_mm,
+            fixture::expected::LOST_CALLS,
+            &[][..],
+            false,
+        ),
+        (
+            fixture::SPLIT.height_mm,
+            fixture::expected::SPLIT_CALLS,
+            fixture::expected::SPLIT_CANDIDATES,
+            true,
+        ),
+    ] {
+        set_parameter(&mut runtime, 20, "height_mm", height);
+        let report = runtime.rebuild(&mut evaluators).unwrap();
+        assert_eq!(report.order, calls);
+        assert_eq!(mock.take_calls(), calls);
+        assert_eq!(
+            report.statuses[&30],
+            FeatureStatus::Blocked {
+                stale_revision: Some(fillet.record.scope.revision),
+                reason: BlockReason::UnresolvedReference { name: "rim".into() },
+            }
+        );
+        let claim = &report.references[&30]["rim"];
+        assert_eq!(claim.reference, fixture::FILLET_REFERENCE);
+        assert_eq!(
+            claim.producer,
+            runtime.current_result(20).unwrap().record.scope
+        );
+        assert_eq!(claim.candidates, candidates);
+        assert_eq!(
+            claim.outcome,
+            if ambiguous {
+                ReferenceOutcome::Ambiguous { at: 20 }
+            } else {
+                let sketch = &runtime.current_result(10).unwrap().record;
+                ReferenceOutcome::Lost {
+                    at: 20,
+                    last_matched: Some(sketch.scope.entity(fixture::expected::LAST_ORIGIN)),
+                }
+            }
+        );
+        assert_eq!(runtime.stale_result(30), Some(&fillet));
+        assert!(runtime.current_result(30).is_none());
+        assert_eq!(runtime.dirty(), &[30].into());
+    }
 }

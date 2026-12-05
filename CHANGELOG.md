@@ -6,6 +6,10 @@
   and replay it against current results with scoped reference diagnostics.
 - Rebuild a fixed Rust feature graph with keyed evaluators, cached results,
   parameter edits and named inputs resolved from reference recipes.
+- Report failed and blocked features alongside successful rebuilds. Read
+  diagnostics through `RebuildReport::statuses` and retained outputs through
+  `Runtime::stale_result`. An interrupted rebuild preserves the committed
+  snapshot and leaves the pending changes ready to retry.
 
 ## 0.1.0
 

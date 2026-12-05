@@ -101,7 +101,7 @@ consumer owns the comment and the role-to-parameter mapping.
   revisions. The fixed graph evaluates at the head, with an empty
   rollback marker. The caller retains historical result records for
   browsing and capture.
-- [ ] Step 4 **[2]** — Exercise failure and retry on the same runtime.
+- [x] Step 4 **[2]** — Exercise failure and retry on the same runtime.
   Fail 20 while also changing 40. Mark 20 failed and 30 blocked, retain
   their prior successful outputs as stale with their revisions, allow
   40 to update, and verify 30 receives no stale input. With an
@@ -111,6 +111,14 @@ consumer owns the comment and the role-to-parameter mapping.
   build. Verify that an unresolved required reference blocks dispatch
   of 30 and preserves the reference diagnostic. Check
   `cargo test --locked --test first_referenced_fillet partial_results`.
+  The report gives every feature a committed status and records actual
+  callback dispatches, including failed calls. Failed and blocked features
+  stay dirty. Their retained outputs are available through `stale_result`.
+  A blocked status names the unavailable direct dependencies or the
+  required input. Lost and ambiguous input claims remain in the report's
+  reference map under the consuming feature and input name. An interrupted
+  run returns the interrupting feature ID and preserves the previous
+  revision, result availability and pending edits.
 - [ ] Step 5 **[3]** — Add the independent `estema-check` crate, update
   the root workspace manifest and lockfile, and test against the same
   fixture. Feed the checker a trace from the public Rust replay, with
