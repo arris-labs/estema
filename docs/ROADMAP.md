@@ -7,14 +7,15 @@ The first consumer is a chat-and-3D CAD. A user can scroll back to an
 operation, pick geometry visible at that step and attach an edit request.
 The application owns the history view, picking, comments and the feature
 catalogue that gives an instruction like “2 mm wider” its meaning. Estema
-supplies the provenance behind the pick, resolves it in the current model
-and reports the effects of the edit. The cycles below are planned.
+uses evaluator-supplied provenance to resolve the pick in the current
+model and reports the effects of the edit.
 
 ## Cycle 1 — rebuild a referenced fillet
 
-The first slice takes a parameter edit through evaluator dispatch, persistent
-reference resolution and independent checking. Use the geometry-free
-sketch → pad → fillet fixture with an independent branch.
+The first Rust slice is implemented and verified at `edddfe73d1ef`. Its
+geometry-free fixture takes a historical pick through a parameter edit,
+reference replay and independent checking. The [worked rebuild](DATA-MODEL.md#worked-rebuild)
+and [capture decision](adr/0001-generated-reference.md) record the example.
 
 ### Acceptance fixture — comment on an earlier operation
 
@@ -40,10 +41,23 @@ sketch → pad → fillet fixture with an independent branch.
    In both cases the consumer can explain what happened using caller IDs,
    and the pending comment causes no parameter write or evaluator call.
 
-Completion requires the [Cycle 1 assertions](../SEED.md#6-core-features-and-acceptance)
-for incremental and fresh equivalence, partial results and interruption,
-serialized replay and checker corruption detection, Rust/Python and
-native/wasm parity, and separate consumer adapter fixtures.
+Steps 1–3 run in the Rust fixture. Separate tests exercise unranked split
+and missing-continuation diagnostics, including blocked fillet dispatch.
+The comment replay for step 4 and its signature expectations remain open.
+
+### Cycle acceptance progress
+
+| [Cycle 1 assertion](../SEED.md#6-core-features-and-acceptance) | Verified in the first Rust slice | Remaining evidence |
+| --- | --- | --- |
+| Incremental equivalence | Diameter, radius-only and no-op call counts. The successful incremental rebuild agrees with a fresh build. | Full reference sweep, including unique signature matching, tied signatures and merged lineages. |
+| Partial results and edits | A failed pad blocks the fillet while the independent feature updates. The runtime exposes stale outputs, preserves the snapshot on interruption and retries. A disconnected cycle is rejected before dispatch. | Suppression, restoration, rollback and atomic rejection of a cyclic authored edit. |
+| Persistence and checking | Recipe round-trip. The independent checker rejects a corrupt winner, candidate list, candidate order and loss blame. | Save and reload the authored graph, then reproduce the full sweep with fresh evaluators. |
+| Runtime parity | Shuffled graph input in Rust, the wasm core build, and the 0.1.0 planner example in an installed Python wheel. | Python replay, native/wasm report digest parity and a weak-provenance adapter. |
+| Consumer adapters | Geometry-free test adapter. | Arris bolt-pattern wall tracking and a named corpus selection that consumes a Laman sketch. |
+
+Next, settle the [signature rule](ideas/first-referenced-fillet.md#decision-for-the-human)
+with the split fixture and extend the Rust sweep to unique and tied
+signatures and merged lineages.
 
 ## Cycle 2 — the consumer gate
 

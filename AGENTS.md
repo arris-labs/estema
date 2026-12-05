@@ -26,5 +26,8 @@ kickoff decisions. Read §6 for cycle acceptance and §7 for stack constraints.
 
 ## Current state
 
-The 0.1.0 regeneration planner and its Python binding are the baseline.
-Cycle 1 is the referenced-fillet slice described in [SEED.md §6](SEED.md#6-core-features-and-acceptance).
+The 0.1.0 regeneration planner and its Python binding are the shipped
+baseline. The first Cycle 1 Rust slice implements historical pick capture,
+reference replay, incremental rebuild and independent checking. The
+[roadmap](docs/ROADMAP.md#cycle-1--rebuild-a-referenced-fillet) tracks the
+remaining acceptance work.
