@@ -31,7 +31,8 @@
 - Insert, reorder and remove authored features and replace named input
   recipes from Python with the same staged edit semantics as Rust.
   Graph and edit errors expose their kind and relevant IDs or positions
-  through `GraphError.args` and `EditError.args`.
+  through `GraphError.args` and `EditError.args`. Existing v1 authored
+  records and reference recipes continue to load.
 - Replace an existing named input's recipe with `Runtime::set_reference`.
   The input keeps its name and caller reference ID. A changed recipe
   stages a rebuild of its feature and downstream dependents after graph

@@ -197,11 +197,20 @@ and new recipe encoding for particular pieces of a split.
   report construction, reference resolution, mock evaluation and commit.
   Staging edits, setting up the evaluators and checking the recorded
   reports and calls happen outside the measured interval.
-- [ ] Step 9 **[1]** — Write the public edit contract and worked replay,
+- [x] Step 9 **[1]** — Write the public edit contract and worked replay,
   verify the source recording and full shared gate, and record commands,
   source and Estema revisions, timing evidence and report digest for
   retirement and cycle closure. Review old v1 records, Python stubs
   and caller-visible errors against the ADR. Run the acceptance below.
+  All seven commands passed on Estema
+  `7e7b8093f2d65e4cb457089c8d134b2382519476` against ArriX
+  `72b6d4495e48f9fbb0e2962377d05734237c109d`. The results, digests
+  and timing rerun are in the
+  [consumer fixture instructions](../../tests/consumer/README.md#arrix-counterbore-replay).
+  The full gate covers the existing v1 round trips, while the
+  replay checks the new methods and structured exceptions against the
+  installed wheel. The [edit ADR](../adr/0006-structural-edits-and-reference-repair.md)
+  records the contract reviewed against the Rust methods and Python stubs.
 
 ## Acceptance
 

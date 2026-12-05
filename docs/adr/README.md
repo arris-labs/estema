@@ -9,3 +9,4 @@ decisions and first open questions are in [SEED.md §9](../../SEED.md#9-decision
 - [0003: Authored order and activation](0003-authored-activation.md)
 - [0004: Authored graph persistence](0004-authored-graph-persistence.md)
 - [0005: Python runtime and authored graph records](0005-python-runtime.md)
+- [0006: Structural edits and reference repair](0006-structural-edits-and-reference-repair.md)

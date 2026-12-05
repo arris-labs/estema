@@ -65,3 +65,57 @@ the current loft and rim. The Arris full body checks passed, and the
 default graph body and fillet matched the source stages' Euler counts
 and volumes. The edited fillet matched the fresh reload by the same
 checks, with a relative volume tolerance of 1e-9.
+
+## ArriX counterbore replay
+
+From the Estema root, give the source script a local ArriX clone
+containing `72b6d4495e48f9fbb0e2962377d05734237c109d`. It runs the
+headless document tests in an isolated checkout and checks the generated
+source observations against the committed recording. The portable tests
+use the same recording without ArriX. The full gate also runs the
+existing Cycle 1 portable checks.
+[Source recorder](../../tools/check-cycle-2-source.sh) ·
+[Recording](../fixtures/consumer_gate.json) ·
+[Worked replay](../../docs/DATA-MODEL.md#worked-consumer-replay)
+
+```sh
+tools/check-cycle-2-source.sh ../arrix
+cargo test --locked --test consumer_gate
+cargo test --locked -p estema-check --test consumer_gate
+tools/check-python.sh -k consumer_gate
+tools/check-report-parity.sh
+cargo test --locked --release --lib consumer_gate_timing -- --ignored --nocapture
+tools/check.sh
+```
+
+All seven commands passed on Estema
+`7e7b8093f2d65e4cb457089c8d134b2382519476`. The ArriX source suite
+passed seven tests, including the recorder. The portable runtime replay
+passed five Rust tests and four installed-wheel Python tests. The
+independent checker replay passed its test, including rejection of
+incorrect loss blame and a substituted winner. The full gate passed
+formatting, Clippy, workspace tests, doctests, the Wasm core build,
+native/Wasm parity, the README example and all 32 installed-wheel tests.
+
+| Record | SHA-256 |
+| --- | --- |
+| Canonical JSON of the ArriX source observations | `c475977aeb5ec67a83b0a18d6d9a87d39b4bac8c5145e2cad086c74a205cbdd2` |
+| Full native and Wasm reports | `fe12dcf6fca8cba2c7db5564c0de6fb828caf3d2f8ba300c5935c3e87250c31b` |
+
+The acceptance timing rerun used an AMD Ryzen 9 7950X on x86_64 Linux
+7.0.0-44-generic, rustc 1.99.0 and Cargo's optimized release profile.
+Each value is the median of 1,000 wall-clock measurements after 100
+warm-up replays. The five dependency edges include the two implied by the
+datum recipe. Suppression runs after insertion of independent feature 95.
+
+| Recorded transition | Authored features | Evaluator calls | Planning (ns) | Regeneration (ns) |
+| --- | ---: | --- | ---: | ---: |
+| Approve shared diameter | 5 | `[10, 20, 30, 40]` | 930 | 3,610 |
+| Lose copy 3 | 5 | `[20, 30]` | 870 | 1,810 |
+| Repair to copy 1 | 5 | `[40]` | 860 | 950 |
+| Suppress the cut | 6 | `[]` | 1,050 | 720 |
+
+Planning covers graph validation, activation and affected-order
+construction. Regeneration covers report construction, reference
+resolution, mock evaluation and commit. The test stages edits, sets up
+evaluators and asserts reports and call counts outside the timed interval.

@@ -55,6 +55,23 @@ edits pending for retry. Evaluator callback side effects belong to the
 consumer. [Activation decision](adr/0003-authored-activation.md) ·
 [Runtime source](../src/runtime.rs)
 
+## Structural edits and reference repair
+
+Rust and Python runtimes expose `insert_feature`, `reorder_feature`,
+`remove_feature` and `set_reference`. Positions are zero-based in the
+resulting history. Moving a feature keeps the marker attached to its
+feature ID, so a move can change effective activation. A changed named
+input recipe marks the consumer dirty and retains the input's name and
+caller reference ID. The runtime validates edited graphs and history
+order before changing authored state.
+
+Removal requires an unused feature and a marker selecting another
+feature or the head. The accepted removal appears in authored getters
+and saves immediately. Rebuild commit drops the removed feature from
+result lookup and reports. An interrupted rebuild preserves the prior
+snapshot for retry.
+[Edit contract and errors](adr/0006-structural-edits-and-reference-repair.md)
+
 ## Save and reload
 
 `Runtime::authored_graph` exports a versioned Serde record of the authored
@@ -106,10 +123,10 @@ replay expectations with their own test evaluators. [Binding source](../src/pyth
 ## Native and Wasm replay verification
 
 The gate builds the core for `wasm32-unknown-unknown`. A development-only
-Cargo example runs the shared fillet sweep on native Rust and on
-`wasm32-wasip1` under Wasmtime. It compares reports from ordered and
-shuffled feature storage and emits compact JSON with sorted object keys
-and preserved array order. The reports include dirty features, dispatch
+Cargo example runs the shared fillet sweep and consumer-gate replay on
+native Rust and on `wasm32-wasip1` under Wasmtime. It compares reports
+from ordered and shuffled feature storage and emits compact JSON with
+sorted object keys and preserved array order. The reports include dirty features, dispatch
 order, scoped reference claims and typed statuses with revisions. The
 weak-provenance case includes ordered candidates `[83, 82]`, ambiguity at
 pad 20 and a blocked fillet in both the incremental and fresh reports.
@@ -118,6 +135,16 @@ parity check compares SHA-256 digests and prints a unified diff on a
 mismatch. [Replay example](../examples/report_parity.rs) ·
 [Parity check](../tools/check-report-parity.sh)
 
-## Planned work
+## Consumer-gate replay
 
-Feature insertion, deletion and reorder are planned.
+The headless ArriX recorder exercises document commands and native
+evaluation. It also records the client-owned pick, confirmation and
+explicit repair. The geometry-free replay uses the recorded edits and
+provenance projection in Rust and the installed Python wheel. Its
+reports track affected features, evaluator dispatches, reference claims
+and committed statuses through the diameter edit, loss, repair, regrowth
+and structural and activation edits. The independent checker validates
+claims against the portable facts. The ArriX source run stays outside the
+shared gate and the shipped packages.
+[Worked replay](DATA-MODEL.md#worked-consumer-replay) ·
+[Fixture and reproduction](../tests/consumer/README.md#arrix-counterbore-replay)

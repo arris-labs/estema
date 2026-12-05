@@ -160,8 +160,43 @@ output.
 [Persistence decision](adr/0004-authored-graph-persistence.md) ·
 [Saved replay test](../crates/estema-check/tests/first_referenced_fillet.rs)
 
+## Worked consumer replay
+
+The ArriX recording projects plate 4 and source hole 7 to Estema
+feature 10, the combined pattern and cut 8 to features 20 and 30,
+and datum 9 to feature 40. The pattern count includes the source hole.
+The revolve root and instance step bind the copy index on 20 as
+`counterbore_floor.copy.<index>`. Feature 30's generation record links
+that scoped role entity to the current floor face. Each rebuild can
+allocate different entity IDs.
+
+1. The client captures copy 3 from retained results and saves its
+   recipe and comment. Browsing, picking and requesting confirmation
+   leave the authored graph, revision, marker and dirty roots intact.
+2. Confirmation changes the shared diameter on 10 to 8.5 mm. The
+   rebuild calls `[10, 20, 30, 40]`, and the saved recipe still resolves
+   copy 3. Independent feature 90 keeps its result and revision.
+3. Reducing count from 5 to 2 removes the copy-3 role. The affected set
+   is `[20, 30, 40]` and the calls are `[20, 30]`. The claim for
+   reference 403 has empty candidates, loss at 20 and no last matched
+   entity. Datum 40 is blocked and its prior result is stale. The native
+   client records suggested picks separately from these lineage candidates.
+4. The client captures copy 1 and replaces the datum's `plane` recipe.
+   The name and reference ID survive. Repair calls `[40]`. Raising count
+   to 4 calls `[20, 30, 40]`. Both claims resolve copy 1. Saving and loading
+   v1 reproduces the authored recipe and output with fresh result scopes.
+5. The structural sequence inserts, reorders and removes independent
+   feature 95 with calls `[95]`, `[]` and `[]`. At rollback marker 20,
+   features 30 and 40 are beyond the prefix, corresponding to ArriX's
+   exclusive cutoff before 8. Suppressing 30 at the head instead blocks
+   40 on 30. Each deactivation dispatches nobody, and each restoration
+   calls `[30, 40]`. Feature 90 keeps its cached output throughout.
+
+[Edit decision](adr/0006-structural-edits-and-reference-repair.md) ·
+[Recorded edits and expectations](../tests/fixtures/consumer_gate.json)
+
 ## Planned work
 
-Serialized replay reports, recipes for picks on split pieces, broader
-provenance relations and the authored deletion policy are open work.
+Recipes for picks on split pieces, broader provenance relations and a
+policy for deleting features with live dependants are open work.
 [Open decisions](ideas/first-referenced-fillet.md#decision-for-the-human)
