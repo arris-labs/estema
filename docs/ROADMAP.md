@@ -12,114 +12,32 @@ model and reports the effects of the edit.
 
 ## Cycle 1 — rebuild a referenced fillet
 
-The first Rust slice is implemented and verified at `edddfe73d1ef`. Its
-geometry-free fixture takes a historical pick through a parameter edit,
-reference replay and independent checking. The [worked rebuild](DATA-MODEL.md#worked-rebuild)
-and [capture decision](adr/0001-generated-reference.md) record the example.
-
-Rust split signature replay and independent checking were verified at
-`903ecd83c73cfa748c2a67c4f7916b5c7b3d3cde` with the focused runtime and
-checker tests and `tools/check.sh`. The [worked split](DATA-MODEL.md#split-and-lost-continuations)
-and [signature decision](adr/0002-split-signature.md) record the rule and
-fixture outcomes.
-
-Rust merged-lineage replay and independent checking were verified at
-`753a4cabeeb4f8c8ca7daca5413c829365ba6a71` with both focused
-`merged_lineage` tests and `tools/check.sh`. Formatting, Clippy, workspace
-tests and doctests, the wasm core build and the installed-wheel README
-example passed. The [worked merge](DATA-MODEL.md#merged-continuations)
-records both saved references resolving to edge 84.
-
-Rust authored order, explicit dependency edits, suppression and inclusive
-rollback were verified at `d533fe089cfdbff610252df08b876a71415e48db`.
-The `authored_order`, `authored_dependencies`, `activation_suppression`
-and `activation_rollback` filters and `tools/check.sh` passed. The
-[worked activation](DATA-MODEL.md#authored-history-and-committed-results)
-and [activation decision](adr/0003-authored-activation.md) record the
-snapshot and edit behavior.
-
-Rust authored graph persistence and the saved reference sweep were
-verified at `baa3abb06dda32f9037abdc03092b491c734566c`. The
-`persistence_record`, `persistence_reload` and `persistence_replay`
-filters and `tools/check.sh` passed. The
-[persistence decision](adr/0004-authored-graph-persistence.md) and
-[saved replay](DATA-MODEL.md#authored-graph-persistence) record the
-storage contract and rebuilt outcomes.
-
-Python replay was verified at `7ef4a673eb6a9e4e60fdb2747aa023efec487d5f`.
-The focused `runtime`, `records` and `replay` pytest filters and
-`tools/check.sh` passed. The full installed-wheel suite also passed on
-Python 3.10. The shared expectation table covers the moved rim, the
-diameter edit, unique and tied splits, merged lineages and loss. Each
-language rebuilds with its own mock evaluator. [Python runtime decision](adr/0005-python-runtime.md) ·
-[Replay expectations](../tests/fixtures/first_referenced_fillet.json)
-
-Native and Wasm report parity was verified at
-`aa1cf4995d40dcfce3ba817896850977bf27eeed`. The standalone parity check
-and full gate passed with matching SHA-256
-`c13fdbbd1d3c089677a933e79ee8ffe695b916ecfcbb5424ac9c93241725cb37`.
-The sweep includes incremental and fresh replay, shuffled feature
-storage, reversed split candidates, loss blame and last matched origin,
-and failed and blocked statuses with stale revisions. [Replay verification](ARCHITECTURE.md#native-and-wasm-replay-verification)
-
-Weak-provenance replay was verified at
-`0bad4ca4e067b88683ada82f2ab2aa266b694609`. The focused Rust runtime,
-checker and installed-wheel tests, standalone parity check and full gate
-passed. The updated native and Wasm reports matched at SHA-256
-`985257d7729c6cb8e155ca015b2763a3f0869d423123e5b6274a925befdda11f`.
-The geometry-free adapter yields ordered candidates `[83, 82]` and
-ambiguity at pad 20. Both rebuilds block fillet 30, and only the
-incremental run retains its stale result. The checker verifies the
-ambiguous claims and the precise-origin control. [Worked replay](DATA-MODEL.md#coarse-origin-history)
-
-Kernel-backed consumer replay was verified at
-`399b5cc5fd05ea9613e88dd4343932f59df9a9ce`. The opt-in installed-wheel
-suite passed all five tests against pinned Arris and Laman checkouts.
-The geometry-free gate, `tools/check.sh`, also passed, including 28
-installed-wheel Python tests and native/Wasm report parity.
-[Consumer fixtures and verification](../tests/consumer/README.md)
+Closed. All five [acceptance assertions](../SEED.md#6-core-features-and-acceptance)
+passed at `b84962299d01ed5b20577f917f6d4b73ece039f2`. The
+[shared gate](../tools/check.sh) passed formatting, Clippy, 39 Rust tests,
+the Rust doctest, the Wasm core build and 28 installed-wheel Python tests.
+Both README examples and the same Python suite also passed on Python 3.10.
 
 ### Acceptance fixture — comment on an earlier operation
 
-1. In the mock, sketch 10 defines a 10 mm diameter, pad 20 produces its
-   rim, and fillet 30 consumes the rim. Keep a result from the pad step
-   for inspection. At the current head, the fillet is active and the pad
-   has been regenerated with new entity IDs.
-2. Browse to the saved step and pick its rim. Given the producer, result
-   revision and picked entity ID, capture a reference recipe from that
-   result's provenance. Have the test consumer attach the recipe to
-   “make this 2 mm wider.” Release the inspected result and round-trip
-   the recipe. Browsing and capture leave the head revision, rollback
-   marker and dirty set unchanged and invoke zero evaluators.
-3. Resolve the recipe at the current head. Assert the current pad rim is
-   edge 81 and its lineage leads to the selected sketch circle. The test
-   consumer maps that role to the diameter parameter on 10 and applies
-   the edit to the current graph. Assert a 12 mm diameter, evaluator
-   calls [10, 20, 30], and the same result as a fresh build. Independent
-   feature 40 keeps its cached output.
-4. Replay the same comment against two other heads. With a tied split,
-   report candidates [82, 83] and blame feature 20. With the rim deleted,
-   report the lost reference and blame 20 even if a lookalike exists.
-   In both cases the consumer can explain what happened using caller IDs,
-   and the pending comment causes no parameter write or evaluator call.
+Rust and the installed Python wheel replay the historical pad pick and
+resolve the saved recipe at the head to edge 81 from sketch 10's circle.
+Capture leaves the head revision, rollback marker and dirty set intact
+and makes zero evaluator calls. The recipe survives release of the
+retained records and save and reload. The comment changes the diameter
+from 10 mm to 12 mm, dispatches `[10, 20, 30]` and keeps feature 40 cached.
+At tied-split and lost heads the comment reports blame at pad 20 and
+performs zero parameter writes and evaluator calls.
+[Worked rebuild](DATA-MODEL.md#worked-rebuild) ·
+[Split and loss](DATA-MODEL.md#split-and-lost-continuations)
 
-All four steps run in the Rust and installed-wheel Python fixtures. The
-split sweep also checks that a unique signature selects edge 83, a tied
-split or deleted rim blocks fillet dispatch, and a pending comment on
-either unresolved head performs zero parameter writes and evaluator calls.
-
-### Cycle acceptance progress
-
-| [Cycle 1 assertion](../SEED.md#6-core-features-and-acceptance) | Verified so far | Remaining evidence |
-| --- | --- | --- |
-| Incremental equivalence | Diameter, radius-only, pad-only and no-op call counts. Incremental and fresh builds agree for the moved rim, the unique split and the merge of two rims into edge 84. Tied signatures and a deleted continuation block the fillet. | — |
-| Partial results and edits | A failed or suppressed pad blocks the fillet while the independent feature updates. The runtime exposes stale outputs, preserves the snapshot on interruption and retries. Restoration and inclusive rollback dispatch only eligible features. Cyclic authored edits are rejected atomically at the head and in the inactive suffix. | — |
-| Persistence and checking | The versioned authored graph preserves pending edits and activation. Fresh evaluators reproduce the moved rim, diameter edit, unique and tied splits, merge, loss and weak-provenance ambiguity after reload. The independent checker rejects false winners, missing or reversed candidates and incorrect blame. It also rejects a formerly resolved merge claim after removal of its origin row. | — |
-| Runtime parity | Rust and the installed Python wheel reproduce the shared replay expectations, including the weak-provenance adapter. Native and Wasm reports have matching digests, including call order, ordered candidates, statuses and blame. The replay checks cover shuffled graph input. | — |
-| Consumer adapters | The geometry-free adapter covers the shared replay. The native wheel suite matches 8 of 8 Arris bolt-pattern wall identities on each of three variants and their fresh reloads. A named base-rim selection on an Arris vase driven by a Laman sketch survives a sketch radius edit and a round radius edit, with the edited fillet matching a fresh reload. | — |
-
-All five Cycle 1 assertions have recorded evidence. Shared cycle acceptance
-is pending.
+| Assertion | Verified evidence |
+| --- | --- |
+| Incremental equivalence | Sketch, fillet-radius and no-op edits call `[10, 20, 30]`, `[30]` and `[]` respectively. The sweep matches fresh outputs and reference outcomes. A unique split selects 83, a tied split keeps `[82, 83]` and blocks the fillet, both merged references select 84, and a deleted rim stays lost despite a lookalike. [Rust runtime tests](../tests/first_referenced_fillet.rs) · [Shared expectations](../tests/fixtures/first_referenced_fillet.json) |
+| Partial results and edits | A failed pad leaves stale results and blocks the fillet while feature 40 updates. Interruption after sketch evaluation preserves the snapshot and allows retry. Suppression, restoration and rollback across the pad pass, as does atomic rejection of cyclic edits. [Rust runtime tests](../tests/first_referenced_fillet.rs) · [Python runtime tests](../tests/python/test_runtime.py) |
+| Persistence and checking | Fresh evaluators reproduce the saved sweep. The independent checker reconstructs candidates and blame and rejects false winners, missing or reversed candidates and incorrect blame. [Saved replay and corruption tests](../crates/estema-check/tests/first_referenced_fillet.rs) |
+| Runtime parity | Rust and the installed Python wheel agree on the shared expectations. Native and Wasm reports match at SHA-256 `985257d7729c6cb8e155ca015b2763a3f0869d423123e5b6274a925befdda11f` with shuffled storage, ordered candidates, blame and statuses. The weak-provenance adapter reports `[83, 82]` and ambiguity at pad 20. [Replay verification](ARCHITECTURE.md#native-and-wasm-replay-verification) |
+| Consumer adapters | The separate pinned-wheel suite passed all five tests. All eight Arris bolt-pattern walls matched their hole of origin in the default, thicker-wider and tighter builds and their fresh reloads. The Laman-driven Arris vase replays the named base rim from the corpus `body` and `base_round` stages through a sketch radius edit from 18 to 19 mm and a round radius edit from 1 to 1.25 mm. The edited fillet matches a fresh reload. [Pinned sources, commands and fixture results](../tests/consumer/README.md) |
 
 ## Cycle 2 — the consumer gate
 
