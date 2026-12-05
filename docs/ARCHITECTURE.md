@@ -46,6 +46,23 @@ edits pending for retry. Evaluator callback side effects belong to the
 consumer. [Activation decision](adr/0003-authored-activation.md) ·
 [Runtime source](../src/runtime.rs)
 
+## Save and reload
+
+`Runtime::authored_graph` exports a versioned Serde record of the authored
+history, including edits pending rebuild. The consumer embeds the record
+in its document format and supplies evaluator callbacks by their saved
+keys when rebuilding. Callbacks and result caches belong to the runtime.
+
+`Runtime::from_authored_graph` checks the decoded version before validating
+the full dependency graph, authored order and activation.
+`AuthoredGraphLoadError` distinguishes an unsupported version from an
+invalid edit. A successful load starts at revision zero with empty result
+caches and every feature dirty. If a key has no bound evaluator, the
+rebuild reports `MissingEvaluator` for that feature and can still commit
+independent work. Binding the missing key allows that feature and its
+blocked dependents to retry. [Persistence decision](adr/0004-authored-graph-persistence.md) ·
+[Runtime source](../src/runtime.rs)
+
 ## Reference replay and checking
 
 `capture_reference` reads caller-retained result records for the inspected
@@ -64,6 +81,6 @@ replay. The checker compares that reconstruction to the supplied claim.
 The optional PyO3 module exposes the planner with unsigned 64-bit feature
 IDs and structured `GraphError.args`. The wheel targets Python 3.10+ abi3.
 The core builds for wasm32. Runtime and reference bindings for Python,
-native/wasm report parity, feature insertion, deletion and reorder, graph
-persistence and kernel-backed integration fixtures are planned.
+native/wasm report parity, feature insertion, deletion and reorder, and
+kernel-backed integration fixtures are planned.
 [Binding source](../src/python.rs)

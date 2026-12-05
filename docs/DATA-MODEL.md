@@ -113,10 +113,34 @@ both updated claims and rejects the former resolved claim for `other`.
 [Replay test](../tests/first_referenced_fillet.rs) ·
 [Checker test](../crates/estema-check/tests/first_referenced_fillet.rs)
 
-## Planned representation
+## Authored graph persistence
 
-Only the reference recipe has a Serde representation in this slice.
-The versioned authored graph format and serialized replay reports are
-planned. Recipes for picks on split pieces, broader provenance relations
-and the authored deletion policy are open work.
+`AuthoredGraph` version 1 requires the `version`, `features` and
+`suppressed` fields. The feature sequence follows authored order and the
+suppressed IDs serialize in ascending order. An absent or null
+`rollback_marker` in JSON selects the head. Each feature keeps its caller
+ID, evaluator key, parameters, submitted dependency list and named
+references. Each named reference retains its map key, caller ID and recipe.
+Recipes without a saved measurement omit the signature field.
+
+`Runtime::authored_graph` includes accepted edits pending rebuild. Export
+leaves the live revision, dirty roots and committed results intact. The
+record holds authored inputs while evaluators, outputs, inventories,
+provenance and revision state belong to the live runtime.
+
+The saved graph fixture releases its prior runtime and rebinds fresh
+evaluators after reload. The fresh builds reproduce the moved rim, the
+diameter edit, unique and tied splits, merged lineages and loss. Each
+claim uses the rebuilt result scopes. The independent checker verifies
+the claims and detects changed winners, missing or swapped candidates
+and incorrect loss blame. Replaying the saved comment on the reloaded
+moved-rim head still resolves edge 81 and rebuilds `[10, 20, 30]` after
+the 12 mm diameter edit, with feature 40 reusing its output.
+[Persistence decision](adr/0004-authored-graph-persistence.md) ·
+[Saved replay test](../crates/estema-check/tests/first_referenced_fillet.rs)
+
+## Planned work
+
+Serialized replay reports, recipes for picks on split pieces, broader
+provenance relations and the authored deletion policy are open work.
 [Open decisions](ideas/first-referenced-fillet.md#decision-for-the-human)

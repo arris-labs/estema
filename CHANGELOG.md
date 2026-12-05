@@ -28,6 +28,10 @@
   read the authored marker with `Runtime::rollback_marker`. Pass `None` to
   return to the head. Rust code that matches `FeatureStatus` exhaustively
   must handle `FeatureStatus::BeyondRollback`.
+- Export a versioned Serde `runtime::AuthoredGraph` with
+  `Runtime::authored_graph`, including pending edits, activation and saved
+  references. `Runtime::from_authored_graph` validates the record and starts
+  a fresh runtime. Supply evaluators by their saved keys on rebuild.
 - Report failed and blocked features alongside successful rebuilds. Read
   diagnostics through `RebuildReport::statuses` and retained outputs through
   `Runtime::stale_result`. An interrupted rebuild preserves the committed

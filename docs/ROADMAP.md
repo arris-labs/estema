@@ -38,6 +38,14 @@ and `activation_rollback` filters and `tools/check.sh` passed. The
 and [activation decision](adr/0003-authored-activation.md) record the
 snapshot and edit behavior.
 
+Rust authored graph persistence and the saved reference sweep were
+verified at `baa3abb06dda32f9037abdc03092b491c734566c`. The
+`persistence_record`, `persistence_reload` and `persistence_replay`
+filters and `tools/check.sh` passed. The
+[persistence decision](adr/0004-authored-graph-persistence.md) and
+[saved replay](DATA-MODEL.md#authored-graph-persistence) record the
+storage contract and rebuilt outcomes.
+
 ### Acceptance fixture — comment on an earlier operation
 
 1. In the mock, sketch 10 defines a 10 mm diameter, pad 20 produces its
@@ -73,12 +81,12 @@ performs zero parameter writes and evaluator calls.
 | --- | --- | --- |
 | Incremental equivalence | Diameter, radius-only, pad-only and no-op call counts. Incremental and fresh builds agree for the moved rim, the unique split and the merge of two rims into edge 84. Tied signatures and a deleted continuation block the fillet. | — |
 | Partial results and edits | A failed or suppressed pad blocks the fillet while the independent feature updates. The runtime exposes stale outputs, preserves the snapshot on interruption and retries. Restoration and inclusive rollback dispatch only eligible features. Cyclic authored edits are rejected atomically at the head and in the inactive suffix. | — |
-| Persistence and checking | Signed and legacy recipe round-trips. The independent checker rejects false winners on unique and tied splits, a corrupt candidate list, swapped candidates and incorrect loss blame. It verifies both merge claims and rejects corrupt claims, including a formerly resolved claim after removal of its origin row. | Save and reload the authored graph, then reproduce the full sweep with fresh evaluators. |
+| Persistence and checking | The versioned authored graph preserves pending edits and activation. Fresh evaluators reproduce the moved rim, diameter edit, unique and tied splits, merge and loss after reload. The independent checker verifies the fresh claims and rejects false winners, missing or swapped candidates and incorrect loss blame. It also rejects a formerly resolved merge claim after removal of its origin row. | — |
 | Runtime parity | Shuffled graph input in Rust, the wasm core build, and the 0.1.0 planner example in an installed Python wheel. | Python replay, native/wasm report digest parity and a weak-provenance adapter. |
 | Consumer adapters | Geometry-free test adapter. | Arris bolt-pattern wall tracking and a named corpus selection that consumes a Laman sketch. |
 
-Next, save and reload the authored graph, bind fresh evaluators, and
-reproduce the reference sweep.
+Next, run the Cycle 1 replay fixtures through Python toward runtime
+parity.
 
 ## Cycle 2 — the consumer gate
 

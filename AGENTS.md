@@ -30,6 +30,8 @@ The 0.1.0 regeneration planner and its Python binding are the shipped
 baseline. Cycle 1 Rust work implements historical pick capture, incremental
 rebuild, split and merged-lineage replay, and independent checking. The
 runtime supports authored order, atomic explicit dependency replacement,
-suppression and inclusive rollback with committed result visibility. The
+suppression and inclusive rollback with committed result visibility. Rust
+callers can save the authored graph, including pending edits, and reload
+it with fresh evaluators. The
 [roadmap](docs/ROADMAP.md#cycle-1--rebuild-a-referenced-fillet) tracks the
-remaining acceptance work.
+remaining acceptance work, starting with Python replay.
