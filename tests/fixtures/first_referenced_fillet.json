@@ -54,6 +54,15 @@
       "fresh_calls": [10, 20, 40],
       "candidates": [],
       "outcome": {"kind": "lost", "at": 20, "last_matched": 9}
+    },
+    {
+      "name": "weak_provenance",
+      "diameter_mm": 12,
+      "height_mm": 12,
+      "incremental_calls": [20],
+      "fresh_calls": [10, 20, 40],
+      "candidates": [83, 82],
+      "outcome": {"kind": "ambiguous", "at": 20}
     }
   ]
 }

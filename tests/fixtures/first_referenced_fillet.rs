@@ -67,8 +67,12 @@ pub struct Revision {
     pub sketch_roles: &'static [(&'static str, u64)],
     pub pad_inventory: &'static [(u64, &'static str)],
     pub pad_signatures: &'static [(u64, i64)],
-    // Rows map sketch entities to their ordered Generated outputs in the pad.
-    pub pad_generated: &'static [(u64, &'static [u64])],
+    pad_history: PadHistory,
+}
+
+enum PadHistory {
+    ByOrigin(&'static [(EntityId, &'static [EntityId])]),
+    ByOutput(&'static [(EntityId, &'static [EntityId])]),
 }
 
 pub const HISTORICAL: Revision = Revision {
@@ -80,7 +84,7 @@ pub const HISTORICAL: Revision = Revision {
     sketch_roles: &[(SKETCH_CIRCLE, 7)],
     pad_inventory: &[(70, "edge")],
     pad_signatures: &[(70, 0)],
-    pad_generated: &[(7, &[70])],
+    pad_history: PadHistory::ByOrigin(&[(7, &[70])]),
 };
 
 pub const HEAD: Revision = Revision {
@@ -92,7 +96,7 @@ pub const HEAD: Revision = Revision {
     sketch_roles: &[(SKETCH_CIRCLE, 7)],
     pad_inventory: &[(81, "edge")],
     pad_signatures: &[],
-    pad_generated: &[(7, &[81])],
+    pad_history: PadHistory::ByOrigin(&[(7, &[81])]),
 };
 
 pub const EDITED: Revision = Revision {
@@ -104,7 +108,7 @@ pub const EDITED: Revision = Revision {
     sketch_roles: &[(SKETCH_CIRCLE, 9), ("other", 11)],
     pad_inventory: &[(92, "edge"), (91, "edge")],
     pad_signatures: &[(91, -200)],
-    pad_generated: &[(9, &[91]), (11, &[92])],
+    pad_history: PadHistory::ByOrigin(&[(9, &[91]), (11, &[92])]),
 };
 
 pub const LOST: Revision = Revision {
@@ -112,7 +116,7 @@ pub const LOST: Revision = Revision {
     height_mm: 9,
     pad_inventory: &[(92, "edge")],
     pad_signatures: &[(92, 0)],
-    pad_generated: &[(11, &[92])],
+    pad_history: PadHistory::ByOrigin(&[(11, &[92])]),
     ..EDITED
 };
 
@@ -121,7 +125,7 @@ pub const SPLIT: Revision = Revision {
     height_mm: 10,
     pad_inventory: &[(83, "edge"), (92, "edge"), (86, "face"), (82, "edge")],
     pad_signatures: &[(82, 0), (83, 0)],
-    pad_generated: &[(9, &[82, 82, 86]), (11, &[92]), (9, &[83, 82])],
+    pad_history: PadHistory::ByOrigin(&[(9, &[82, 82, 86]), (11, &[92]), (9, &[83, 82])]),
     ..EDITED
 };
 
@@ -150,7 +154,21 @@ pub const MERGED: Revision = Revision {
     sketch_roles: &[(SKETCH_CIRCLE, 13), ("other", 15), ("lookalike", 17)],
     pad_inventory: &[(84, "edge"), (85, "edge")],
     pad_signatures: &[(85, -200)],
-    pad_generated: &[(13, &[84, 84]), (15, &[84]), (17, &[85])],
+    pad_history: PadHistory::ByOrigin(&[(13, &[84, 84]), (15, &[84]), (17, &[85])]),
+};
+
+pub const WEAK_PROVENANCE: Revision = Revision {
+    id: 8,
+    height_mm: 12,
+    pad_signatures: &[(83, 0), (82, 0), (92, 0)],
+    pad_history: PadHistory::ByOutput(&[
+        (83, &[11, 9]),
+        (86, &[9]),
+        (82, &[9]),
+        (83, &[9]),
+        (92, &[11]),
+    ]),
+    ..SPLIT
 };
 
 fn inventory(rows: &[(EntityId, &str)]) -> BTreeMap<EntityId, String> {
@@ -179,14 +197,32 @@ fn roles(rows: &[(&str, EntityId)]) -> BTreeMap<String, EntityId> {
 }
 
 fn generated(revision: &Revision, sketch: ResultScope<u64>) -> Vec<Generated<u64>> {
-    revision
-        .pad_generated
-        .iter()
-        .map(|&(origin, outputs)| Generated {
-            origin: sketch.entity(origin),
-            outputs: outputs.to_vec(),
-        })
-        .collect()
+    match revision.pad_history {
+        PadHistory::ByOrigin(rows) => rows
+            .iter()
+            .map(|&(origin, outputs)| Generated {
+                origin: sketch.entity(origin),
+                outputs: outputs.to_vec(),
+            })
+            .collect(),
+        PadHistory::ByOutput(rows) => rows
+            .iter()
+            .flat_map(|&(output, origins)| {
+                origins.iter().map(move |&origin| Generated {
+                    origin: sketch.entity(origin),
+                    outputs: vec![output],
+                })
+            })
+            .collect(),
+    }
+}
+
+pub fn precise_weak_provenance(pad: &ResultRecord<u64>) -> ResultRecord<u64> {
+    let mut precise = pad.clone();
+    precise
+        .generated
+        .retain(|row| row.origin.entity != 9 || row.outputs != [83]);
+    precise
 }
 
 /// Convert the mock adapter's table rows to the geometry-free public records.
@@ -352,10 +388,19 @@ impl Mock {
                 let Output::Sketch { diameter_mm } = sketch.output else {
                     panic!("pad requires the sketch output");
                 };
-                let revision = [HISTORICAL, HEAD, EDITED, LOST, SPLIT, UNIQUE_SPLIT, MERGED]
-                    .into_iter()
-                    .find(|row| row.diameter_mm == diameter_mm && row.height_mm == height_mm)
-                    .expect("fixture pad dimensions");
+                let revision = [
+                    HISTORICAL,
+                    HEAD,
+                    EDITED,
+                    LOST,
+                    SPLIT,
+                    UNIQUE_SPLIT,
+                    MERGED,
+                    WEAK_PROVENANCE,
+                ]
+                .into_iter()
+                .find(|row| row.diameter_mm == diameter_mm && row.height_mm == height_mm)
+                .expect("fixture pad dimensions");
                 return Ok(EvaluationOutput {
                     output: Output::Pad {
                         diameter_mm,

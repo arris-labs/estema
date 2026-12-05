@@ -1,6 +1,6 @@
 use estema::GraphError;
 use estema::reference::{
-    ProvenanceIssue, ReferenceError, ReferenceOutcome, ReferencePath, ReferenceRecipe,
+    Generated, ProvenanceIssue, ReferenceError, ReferenceOutcome, ReferencePath, ReferenceRecipe,
     ReferenceReport, ResultRecord, ResultScope, RoleRef, Signature, capture_reference,
     resolve_reference,
 };
@@ -13,6 +13,8 @@ use serde_json::json;
 
 #[path = "fixtures/first_referenced_fillet.rs"]
 mod fixture;
+#[path = "fixtures/fillet_replay.rs"]
+mod replay;
 
 use fixture::{COMMENT_REFERENCE, capture_historical_recipe, find_result, set_parameter};
 
@@ -1561,6 +1563,113 @@ fn pad_only_rebuild_and_comment_resolve_the_same_unique_split() {
     assert_eq!(runtime.feature(10).unwrap().parameters["diameter_mm"], 14);
     assert_eq!(runtime.dirty(), &[10].into());
     assert_eq!(mock.take_calls(), fixture::expected::NO_OP_CALLS);
+}
+
+#[test]
+fn weak_provenance_preserves_order_and_blocks_the_fillet_until_restored() {
+    let variants = replay::variants();
+    let variant = |name| variants.iter().find(|row| row.name == name).unwrap();
+    let edited = variant("edited");
+    let weak = variant("weak_provenance");
+    let mock = fixture::Mock::default();
+    let (mut runtime, head) = replay::incremental(&mock, edited, fixture::authored_graph());
+    replay::assert_report(&runtime, &head, edited);
+    let [sketch, fillet, independent] =
+        [10, 30, 40].map(|id| runtime.current_result(id).unwrap().clone());
+    assert_eq!(
+        fillet.output,
+        fixture::Output::Fillet {
+            radius_mm: 1,
+            rim: fixture::expected::EDITED_WINNER,
+        }
+    );
+    assert_eq!(sketch.record.roles[fixture::SKETCH_CIRCLE], 9);
+    assert_eq!(sketch.record.roles["other"], 11);
+
+    let mut evaluators = mock.evaluators();
+    set_parameter(&mut runtime, 20, "height_mm", weak.height_mm);
+    let report = runtime.rebuild(&mut evaluators).unwrap();
+    assert_eq!(report.dirty, [20, 30].into());
+    assert_eq!(report.order, weak.incremental_calls);
+    assert_eq!(mock.take_calls(), weak.incremental_calls);
+    let outputs = replay::assert_report(&runtime, &report, weak);
+    assert_eq!(runtime.current_result(10), Some(&sketch));
+    assert_eq!(runtime.current_result(40), Some(&independent));
+    assert_eq!(runtime.stale_result(30), Some(&fillet));
+    assert_eq!(runtime.dirty(), &[30].into());
+
+    let pad = &runtime.current_result(20).unwrap().record;
+    assert_eq!(
+        pad.generated,
+        [(11, 83), (9, 83), (9, 86), (9, 82), (9, 83), (11, 92)].map(|(origin, output)| {
+            Generated {
+                origin: sketch.record.scope.entity(origin),
+                outputs: vec![output],
+            }
+        })
+    );
+    let recipe = capture_historical_recipe();
+    assert_eq!(pad.inventory[&86], "face");
+    assert_eq!(pad.signatures.len(), 3);
+    for edge in [83, 82, 92] {
+        assert_eq!(pad.inventory[&edge], recipe.expected_kind);
+        assert_eq!(pad.signatures.get(&edge), recipe.signature.as_ref());
+    }
+
+    let precise_pad = fixture::precise_weak_provenance(pad);
+    assert_eq!(precise_pad.inventory, pad.inventory);
+    assert_eq!(precise_pad.signatures, pad.signatures);
+    let records = [sketch.record, precise_pad];
+    let control = resolve_reference(fixture::FILLET_REFERENCE, &recipe, |id| {
+        find_result(&records, id)
+    })
+    .unwrap();
+    assert_eq!(
+        control,
+        ReferenceReport {
+            candidates: vec![82],
+            outcome: ReferenceOutcome::Resolved {
+                entity: pad.scope.entity(82),
+            },
+            ..report.references[&30]["rim"].clone()
+        }
+    );
+
+    let parameters = [10, 20, 30, 40].map(|id| runtime.feature(id).unwrap().parameters.clone());
+    let revision = runtime.revision();
+    let comment = fixture::apply_widen_comment(&mut runtime, &recipe);
+    assert_eq!(
+        comment,
+        ReferenceReport {
+            reference: COMMENT_REFERENCE,
+            ..report.references[&30]["rim"].clone()
+        }
+    );
+    assert_eq!(
+        [10, 20, 30, 40].map(|id| runtime.feature(id).unwrap().parameters.clone()),
+        parameters
+    );
+    assert_eq!(runtime.revision(), revision);
+    assert_eq!(runtime.dirty(), &[30].into());
+    assert_eq!(mock.take_calls(), fixture::expected::NO_OP_CALLS);
+
+    let mut fresh = fixture::Runtime::from_authored_graph(runtime.authored_graph()).unwrap();
+    let fresh_mock = fixture::Mock::default();
+    let fresh_report = fresh.rebuild(&mut fresh_mock.evaluators()).unwrap();
+    assert_eq!(fresh_report.dirty, [10, 20, 30, 40].into());
+    assert_eq!(fresh_report.order, weak.fresh_calls);
+    assert_eq!(fresh_mock.take_calls(), weak.fresh_calls);
+    assert_eq!(replay::assert_report(&fresh, &fresh_report, weak), outputs);
+    assert!(fresh.stale_result(30).is_none());
+
+    set_parameter(&mut runtime, 20, "height_mm", edited.height_mm);
+    let restored = runtime.rebuild(&mut evaluators).unwrap();
+    assert_eq!(restored.dirty, [20, 30].into());
+    assert_eq!(restored.order, fixture::expected::PAD_HEIGHT_CALLS);
+    assert_eq!(mock.take_calls(), fixture::expected::PAD_HEIGHT_CALLS);
+    replay::assert_report(&runtime, &restored, edited);
+    assert_eq!(runtime.current_result(30).unwrap().output, fillet.output);
+    assert!(runtime.stale_result(30).is_none());
 }
 
 #[test]
