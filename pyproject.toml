@@ -1,0 +1,15 @@
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[project]
+name = "estema"
+dynamic = ["version"]
+description = "Deterministic feature graph regeneration planning for parametric CAD"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT OR Apache-2.0"
+license-files = ["LICENSE-*"]
+
+[tool.maturin]
+features = ["python", "pyo3/extension-module"]

@@ -1,0 +1,18 @@
+[package]
+name = "estema"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "Deterministic feature graph regeneration planning for parametric CAD"
+license = "MIT OR Apache-2.0"
+readme = "README.md"
+include = ["src/", "README.md", "LICENSE-*", "pyproject.toml"]
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[features]
+python = ["dep:pyo3"]
+
+[dependencies]
+pyo3 = { version = "0.26", optional = true, default-features = false, features = ["abi3-py310", "macros"] }
