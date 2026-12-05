@@ -317,6 +317,8 @@ pub fn capture_reference<'a, Id: Copy + Ord + 'a>(
 
 /// Replay a recipe against current results and report the claim under a caller ID.
 /// The lookup supplies the current result for each requested feature ID.
+/// A split resolves only when every candidate has a signature in the saved
+/// schema and exactly one has the saved value.
 pub fn resolve_reference<'a, Id: Copy + Ord + 'a, RefId>(
     reference: RefId,
     recipe: &ReferenceRecipe<Id>,
@@ -343,8 +345,17 @@ pub fn resolve_reference<'a, Id: Copy + Ord + 'a, RefId>(
             at: origin.map_or(source.feature, |_| recipe.producer),
             last_matched: origin,
         },
-        _ => ReferenceOutcome::Ambiguous {
-            at: recipe.producer,
+        _ => match recipe
+            .signature
+            .as_ref()
+            .and_then(|saved| match_signature(saved, &candidates, &result.signatures))
+        {
+            Some(entity) => ReferenceOutcome::Resolved {
+                entity: result.scope.entity(entity),
+            },
+            None => ReferenceOutcome::Ambiguous {
+                at: recipe.producer,
+            },
         },
     };
     Ok(ReferenceReport {
@@ -354,6 +365,24 @@ pub fn resolve_reference<'a, Id: Copy + Ord + 'a, RefId>(
         candidates,
         outcome,
     })
+}
+
+fn match_signature(
+    saved: &Signature,
+    candidates: &[EntityId],
+    signatures: &BTreeMap<EntityId, Signature>,
+) -> Option<EntityId> {
+    let mut matched = None;
+    for &candidate in candidates {
+        let signature = signatures.get(&candidate)?;
+        if signature.schema != saved.schema {
+            return None;
+        }
+        if signature.value == saved.value && matched.replace(candidate).is_some() {
+            return None;
+        }
+    }
+    matched
 }
 
 fn result_for<'a, Id: Copy + Ord + 'a>(

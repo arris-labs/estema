@@ -2,8 +2,8 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 
 use estema::reference::{
-    EntityId, Generated, ReferenceOutcome, ReferencePath, ReferenceRecipe, ResultRecord,
-    ResultScope, RoleRef, Signature, capture_reference,
+    EntityId, Generated, ReferenceOutcome, ReferencePath, ReferenceRecipe, ReferenceReport,
+    ResultRecord, ResultScope, RoleRef, Signature, capture_reference,
 };
 use estema::runtime::{self, Evaluation, EvaluationError, EvaluationOutput};
 
@@ -103,7 +103,7 @@ pub const EDITED: Revision = Revision {
     sketch_inventory: &[(9, "sketch_entity"), (11, "sketch_entity")],
     sketch_roles: &[(SKETCH_CIRCLE, 9), ("other", 11)],
     pad_inventory: &[(92, "edge"), (91, "edge")],
-    pad_signatures: &[],
+    pad_signatures: &[(91, -200)],
     pad_generated: &[(9, &[91]), (11, &[92])],
 };
 
@@ -111,6 +111,7 @@ pub const LOST: Revision = Revision {
     id: 4,
     height_mm: 9,
     pad_inventory: &[(92, "edge")],
+    pad_signatures: &[(92, 0)],
     pad_generated: &[(11, &[92])],
     ..EDITED
 };
@@ -122,6 +123,13 @@ pub const SPLIT: Revision = Revision {
     pad_signatures: &[(82, 0), (83, 0)],
     pad_generated: &[(9, &[82, 82, 86]), (11, &[92]), (9, &[83, 82])],
     ..EDITED
+};
+
+pub const UNIQUE_SPLIT: Revision = Revision {
+    id: 6,
+    height_mm: 11,
+    pad_signatures: &[(82, -600), (83, 0)],
+    ..SPLIT
 };
 
 fn inventory(rows: &[(EntityId, &str)]) -> BTreeMap<EntityId, String> {
@@ -303,7 +311,7 @@ impl Mock {
                 let Output::Sketch { diameter_mm } = sketch.output else {
                     panic!("pad requires the sketch output");
                 };
-                let revision = [HISTORICAL, HEAD, EDITED, LOST, SPLIT]
+                let revision = [HISTORICAL, HEAD, EDITED, LOST, SPLIT, UNIQUE_SPLIT]
                     .into_iter()
                     .find(|row| row.diameter_mm == diameter_mm && row.height_mm == height_mm)
                     .expect("fixture pad dimensions");
@@ -357,26 +365,20 @@ pub fn set_parameter(runtime: &mut Runtime, feature: u64, key: &str, value: u32)
     runtime.set_parameters(feature, parameters).unwrap();
 }
 
-fn apply_widen_comment(runtime: &mut Runtime, recipe: &ReferenceRecipe<u64>) {
+pub fn apply_widen_comment(
+    runtime: &mut Runtime,
+    recipe: &ReferenceRecipe<u64>,
+) -> ReferenceReport<u64, &'static str> {
     let claim = runtime.resolve(COMMENT_REFERENCE, recipe).unwrap();
-    assert_eq!(claim.reference, COMMENT_REFERENCE);
-    assert_eq!(
-        claim.outcome,
-        ReferenceOutcome::Resolved {
-            entity: runtime
-                .current_result(20)
-                .unwrap()
-                .record
-                .scope
-                .entity(expected::HEAD_WINNER),
-        }
-    );
-    // The consumer interprets the sketch role and the comment text.
-    let RoleRef { feature, role } = claim.source;
-    assert_eq!((feature, role.as_str()), (10, SKETCH_CIRCLE));
-    let key = "diameter_mm";
-    let diameter = runtime.feature(feature).unwrap().parameters[key];
-    set_parameter(runtime, feature, key, diameter + 2);
+    if matches!(claim.outcome, ReferenceOutcome::Resolved { .. }) {
+        // The consumer interprets the sketch role and the comment text.
+        let RoleRef { feature, role } = &claim.source;
+        assert_eq!((*feature, role.as_str()), (10, SKETCH_CIRCLE));
+        let key = "diameter_mm";
+        let diameter = runtime.feature(*feature).unwrap().parameters[key];
+        set_parameter(runtime, *feature, key, diameter + 2);
+    }
+    claim
 }
 
 /// Replay the retained pick and its comment through the 12 mm rebuild.
@@ -429,7 +431,19 @@ pub fn replay_widen_comment(
     );
     assert_eq!(mock.take_calls(), expected::NO_OP_CALLS);
 
-    apply_widen_comment(&mut runtime, &restored);
+    let claim = apply_widen_comment(&mut runtime, &restored);
+    assert_eq!(claim.reference, COMMENT_REFERENCE);
+    assert_eq!(
+        claim.outcome,
+        ReferenceOutcome::Resolved {
+            entity: runtime
+                .current_result(20)
+                .unwrap()
+                .record
+                .scope
+                .entity(expected::HEAD_WINNER),
+        }
+    );
     assert_eq!(runtime.feature(10).unwrap().parameters["diameter_mm"], 12);
     assert_eq!(
         runtime.feature(30).unwrap().references["rim"].recipe,
@@ -454,6 +468,7 @@ pub mod expected {
     pub const UNRELATED_EDGE: u64 = 92;
     pub const LAST_ORIGIN: u64 = 9;
     pub const SPLIT_CANDIDATES: &[u64] = &[82, 83];
+    pub const SPLIT_WINNER: u64 = 83;
 
     // Each entry denotes one evaluator call, in dispatch order.
     pub const FIRST_BUILD_CALLS: &[u64] = &[10, 20, 30, 40];
@@ -463,6 +478,5 @@ pub mod expected {
     pub const NO_OP_CALLS: &[u64] = &[];
     pub const FAILED_PAD_CALLS: &[u64] = &[20, 40];
     pub const INTERRUPTED_CALLS: &[u64] = &[10, 20];
-    pub const LOST_CALLS: &[u64] = &[10, 20];
-    pub const SPLIT_CALLS: &[u64] = &[20];
+    pub const UNRESOLVED_PAD_CALLS: &[u64] = &[20];
 }

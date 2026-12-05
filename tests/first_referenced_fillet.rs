@@ -47,6 +47,19 @@ fn capture_historical_recipe() -> ReferenceRecipe<u64> {
     capture_reference(pick, |producer| find_result(&records, producer)).unwrap()
 }
 
+fn restored_historical_recipe() -> ReferenceRecipe<u64> {
+    let stored = serde_json::to_string(&capture_historical_recipe()).unwrap();
+    serde_json::from_str(&stored).unwrap()
+}
+
+fn edited_runtime(recipe: &ReferenceRecipe<u64>) -> fixture::Runtime {
+    let mut graph = fixture::authored_graph();
+    graph[2].references.get_mut("rim").unwrap().recipe = recipe.clone();
+    let mut runtime = fixture::Runtime::new(graph).unwrap();
+    set_parameter(&mut runtime, 10, "diameter_mm", fixture::EDITED.diameter_mm);
+    runtime
+}
+
 #[test]
 fn capture_and_resolve_saved_pick() {
     let recipe = capture_historical_recipe();
@@ -180,7 +193,7 @@ fn capture_and_resolve_lost_continuation() {
 #[test]
 fn capture_and_resolve_ambiguous_continuation_in_recorded_order() {
     let recipe = capture_historical_recipe();
-    let mut records = fixture::reference_records(&fixture::SPLIT);
+    let records = fixture::reference_records(&fixture::SPLIT);
     let replay = |records: &[ResultRecord<u64>]| {
         resolve_reference(COMMENT_REFERENCE, &recipe, |producer| {
             find_result(records, producer)
@@ -193,20 +206,23 @@ fn capture_and_resolve_ambiguous_continuation_in_recorded_order() {
     assert_eq!(report.candidates, fixture::expected::SPLIT_CANDIDATES);
     assert_eq!(report.outcome, ReferenceOutcome::Ambiguous { at: 20 });
 
+    let mut records = fixture::reference_records(&fixture::UNIQUE_SPLIT);
     let picked_piece = records[1]
         .scope
         .entity(fixture::expected::SPLIT_CANDIDATES[0]);
-    records[1]
-        .signatures
-        .get_mut(&picked_piece.entity)
-        .unwrap()
-        .value = -600;
     assert_eq!(
         capture_reference(picked_piece, |producer| find_result(&records, producer)),
         Err(ReferenceError::UnsupportedCapture { pick: picked_piece })
     );
     records[1].generated.reverse();
-    assert_eq!(replay(&records).candidates, [83, 82]);
+    let reversed = replay(&records);
+    assert_eq!(reversed.candidates, [83, 82]);
+    assert_eq!(
+        reversed.outcome,
+        ReferenceOutcome::Resolved {
+            entity: records[1].scope.entity(fixture::expected::SPLIT_WINNER),
+        }
+    );
 }
 
 #[test]
@@ -350,6 +366,87 @@ fn rebuild_replays_historical_pick_through_incremental_and_fresh_runs() {
     assert_eq!(no_op.order, fixture::expected::NO_OP_CALLS);
     assert_eq!(mock.take_calls(), fixture::expected::NO_OP_CALLS);
     assert_eq!(runtime.revision(), revision);
+}
+
+#[test]
+fn pad_only_rebuild_and_comment_resolve_the_same_unique_split() {
+    let recipe = restored_historical_recipe();
+    let mut runtime = edited_runtime(&recipe);
+    let mock = fixture::Mock::default();
+    let mut evaluators = mock.evaluators();
+    runtime.rebuild(&mut evaluators).unwrap();
+    assert_eq!(mock.take_calls(), fixture::expected::FIRST_BUILD_CALLS);
+    let independent = runtime.current_result(40).unwrap().clone();
+    let old_pad = &runtime.current_result(20).unwrap().record;
+    let winner = fixture::expected::EDITED_WINNER;
+    let saved = recipe.signature.as_ref().unwrap();
+    assert_eq!(old_pad.signatures[&winner].schema, saved.schema);
+    assert_ne!(old_pad.signatures[&winner].value, saved.value);
+    assert_eq!(
+        runtime.resolve(COMMENT_REFERENCE, &recipe).unwrap().outcome,
+        ReferenceOutcome::Resolved {
+            entity: old_pad.scope.entity(winner)
+        }
+    );
+    assert_eq!(mock.take_calls(), fixture::expected::NO_OP_CALLS);
+
+    set_parameter(
+        &mut runtime,
+        20,
+        "height_mm",
+        fixture::UNIQUE_SPLIT.height_mm,
+    );
+    let incremental = runtime.rebuild(&mut evaluators).unwrap();
+    assert_eq!(incremental.dirty, [20, 30].into());
+    assert_eq!(incremental.order, fixture::expected::PAD_HEIGHT_CALLS);
+    assert_eq!(mock.take_calls(), fixture::expected::PAD_HEIGHT_CALLS);
+    assert_eq!(runtime.current_result(40), Some(&independent));
+
+    let authored = fixture::GRAPH
+        .iter()
+        .map(|entry| runtime.feature(entry.id).unwrap().clone());
+    let mut fresh = fixture::Runtime::new(authored).unwrap();
+    let fresh_report = fresh.rebuild(&mut evaluators).unwrap();
+    assert_eq!(mock.take_calls(), fixture::expected::FIRST_BUILD_CALLS);
+    assert_same_current_results(&runtime, &fresh);
+    for (model, report) in [(&runtime, incremental), (&fresh, fresh_report)] {
+        let claim = &report.references[&30]["rim"];
+        let pad = &model.current_result(20).unwrap().record;
+        assert_eq!(claim.reference, fixture::FILLET_REFERENCE);
+        assert_eq!(claim.producer, pad.scope);
+        assert_eq!(claim.candidates, fixture::expected::SPLIT_CANDIDATES);
+        assert_eq!(
+            claim.outcome,
+            ReferenceOutcome::Resolved {
+                entity: pad.scope.entity(fixture::expected::SPLIT_WINNER),
+            }
+        );
+        assert_eq!(
+            model.current_result(30).unwrap().output,
+            fixture::Output::Fillet {
+                radius_mm: 1,
+                rim: fixture::expected::SPLIT_WINNER
+            }
+        );
+    }
+
+    let claim = fixture::apply_widen_comment(&mut runtime, &recipe);
+    assert_eq!(claim.reference, COMMENT_REFERENCE);
+    assert_eq!(claim.candidates, fixture::expected::SPLIT_CANDIDATES);
+    assert_eq!(
+        claim.outcome,
+        ReferenceOutcome::Resolved {
+            entity: runtime
+                .current_result(20)
+                .unwrap()
+                .record
+                .scope
+                .entity(fixture::expected::SPLIT_WINNER),
+        }
+    );
+    assert_eq!(runtime.feature(10).unwrap().parameters["diameter_mm"], 14);
+    assert_eq!(runtime.dirty(), &[10].into());
+    assert_eq!(mock.take_calls(), fixture::expected::NO_OP_CALLS);
 }
 
 #[test]
@@ -545,32 +642,39 @@ fn partial_results_discard_interrupted_work_and_retry_from_the_snapshot() {
 
 #[test]
 fn partial_results_keep_lost_and_ambiguous_reference_claims() {
-    let mut runtime = fixture::Runtime::new(fixture::authored_graph()).unwrap();
+    let recipe = restored_historical_recipe();
+    let mut runtime = edited_runtime(&recipe);
     let mock = fixture::Mock::default();
     let mut evaluators = mock.evaluators();
     runtime.rebuild(&mut evaluators).unwrap();
     assert_eq!(mock.take_calls(), fixture::expected::FIRST_BUILD_CALLS);
     let fillet = runtime.current_result(30).unwrap().clone();
-    set_parameter(&mut runtime, 10, "diameter_mm", fixture::EDITED.diameter_mm);
+    let origin = runtime
+        .current_result(10)
+        .unwrap()
+        .record
+        .scope
+        .entity(fixture::expected::LAST_ORIGIN);
 
-    for (height, calls, candidates, ambiguous) in [
+    for (head, candidates, outcome) in [
         (
-            fixture::LOST.height_mm,
-            fixture::expected::LOST_CALLS,
+            fixture::LOST,
             &[][..],
-            false,
+            ReferenceOutcome::Lost {
+                at: 20,
+                last_matched: Some(origin),
+            },
         ),
         (
-            fixture::SPLIT.height_mm,
-            fixture::expected::SPLIT_CALLS,
+            fixture::SPLIT,
             fixture::expected::SPLIT_CANDIDATES,
-            true,
+            ReferenceOutcome::Ambiguous { at: 20 },
         ),
     ] {
-        set_parameter(&mut runtime, 20, "height_mm", height);
+        set_parameter(&mut runtime, 20, "height_mm", head.height_mm);
         let report = runtime.rebuild(&mut evaluators).unwrap();
-        assert_eq!(report.order, calls);
-        assert_eq!(mock.take_calls(), calls);
+        assert_eq!(report.order, fixture::expected::UNRESOLVED_PAD_CALLS);
+        assert_eq!(mock.take_calls(), fixture::expected::UNRESOLVED_PAD_CALLS);
         assert_eq!(
             report.statuses[&30],
             FeatureStatus::Blocked {
@@ -579,26 +683,142 @@ fn partial_results_keep_lost_and_ambiguous_reference_claims() {
             }
         );
         let claim = &report.references[&30]["rim"];
+        let pad = &runtime.current_result(20).unwrap().record;
         assert_eq!(claim.reference, fixture::FILLET_REFERENCE);
-        assert_eq!(
-            claim.producer,
-            runtime.current_result(20).unwrap().record.scope
-        );
+        assert_eq!(claim.producer, pad.scope);
         assert_eq!(claim.candidates, candidates);
-        assert_eq!(
-            claim.outcome,
-            if ambiguous {
-                ReferenceOutcome::Ambiguous { at: 20 }
-            } else {
-                let sketch = &runtime.current_result(10).unwrap().record;
-                ReferenceOutcome::Lost {
-                    at: 20,
-                    last_matched: Some(sketch.scope.entity(fixture::expected::LAST_ORIGIN)),
-                }
-            }
-        );
+        assert_eq!(claim.outcome, outcome);
+        if candidates.is_empty() {
+            let unrelated = fixture::expected::UNRELATED_EDGE;
+            assert_eq!(pad.inventory[&unrelated], recipe.expected_kind);
+            assert_eq!(pad.signatures.get(&unrelated), recipe.signature.as_ref());
+        }
         assert_eq!(runtime.stale_result(30), Some(&fillet));
         assert!(runtime.current_result(30).is_none());
         assert_eq!(runtime.dirty(), &[30].into());
+
+        let before = fixture::GRAPH
+            .each_ref()
+            .map(|feature| runtime.feature(feature.id).unwrap().parameters.clone());
+        let revision = runtime.revision();
+        let comment = fixture::apply_widen_comment(&mut runtime, &recipe);
+        assert_eq!(comment.reference, COMMENT_REFERENCE);
+        assert_eq!(comment.producer, claim.producer);
+        assert_eq!(comment.candidates, candidates);
+        assert_eq!(comment.outcome, outcome);
+        for (feature, parameters) in fixture::GRAPH.iter().zip(before) {
+            assert_eq!(runtime.feature(feature.id).unwrap().parameters, parameters);
+        }
+        assert_eq!(runtime.revision(), revision);
+        assert_eq!(runtime.dirty(), &[30].into());
+        assert_eq!(mock.take_calls(), fixture::expected::NO_OP_CALLS);
+    }
+}
+
+#[test]
+fn split_requires_compatible_signatures_and_exactly_one_match() {
+    let schema = fixture::RIM_SIGNATURE_SCHEMA;
+    for (case, saved, left, right) in [
+        (
+            "neither matches",
+            true,
+            Some((schema, -600)),
+            Some((schema, 1)),
+        ),
+        (
+            "no saved signature",
+            false,
+            Some((schema, -600)),
+            Some((schema, 0)),
+        ),
+        ("missing candidate", true, None, Some((schema, 0))),
+        (
+            "incompatible candidate",
+            true,
+            Some((schema, 0)),
+            Some(("other", 0)),
+        ),
+    ] {
+        let mut recipe = restored_historical_recipe();
+        if !saved {
+            recipe.signature = None;
+        }
+        let mut runtime = edited_runtime(&recipe);
+        let mock = fixture::Mock::default();
+        let mut evaluators = mock.evaluators();
+        runtime.rebuild(&mut evaluators).unwrap();
+        assert_eq!(
+            mock.take_calls(),
+            fixture::expected::FIRST_BUILD_CALLS,
+            "{case}"
+        );
+        let fillet_revision = runtime.current_result(30).unwrap().record.scope.revision;
+
+        let mut evaluate_pad = evaluators.remove("pad").unwrap();
+        evaluators.insert(
+            "pad".into(),
+            Box::new(move |input| {
+                let mut evaluated = evaluate_pad(input)?;
+                evaluated.signatures = fixture::expected::SPLIT_CANDIDATES
+                    .iter()
+                    .copied()
+                    .zip([left, right])
+                    .filter_map(|(entity, measurement)| {
+                        let (schema, value) = measurement?;
+                        Some((
+                            entity,
+                            Signature {
+                                schema: schema.into(),
+                                value,
+                            },
+                        ))
+                    })
+                    .collect();
+                Ok(evaluated)
+            }),
+        );
+
+        set_parameter(
+            &mut runtime,
+            20,
+            "height_mm",
+            fixture::UNIQUE_SPLIT.height_mm,
+        );
+        let report = runtime.rebuild(&mut evaluators).unwrap();
+        assert_eq!(
+            report.order,
+            fixture::expected::UNRESOLVED_PAD_CALLS,
+            "{case}"
+        );
+        assert_eq!(
+            mock.take_calls(),
+            fixture::expected::UNRESOLVED_PAD_CALLS,
+            "{case}"
+        );
+        assert_eq!(
+            report.statuses[&30],
+            FeatureStatus::Blocked {
+                stale_revision: Some(fillet_revision),
+                reason: BlockReason::UnresolvedReference { name: "rim".into() },
+            },
+            "{case}"
+        );
+        let claim = &report.references[&30]["rim"];
+        let comment = runtime.resolve(COMMENT_REFERENCE, &recipe).unwrap();
+        assert_eq!(claim.reference, fixture::FILLET_REFERENCE, "{case}");
+        assert_eq!(comment.reference, COMMENT_REFERENCE, "{case}");
+        assert_eq!(
+            claim.candidates,
+            fixture::expected::SPLIT_CANDIDATES,
+            "{case}"
+        );
+        assert_eq!(comment.candidates, claim.candidates, "{case}");
+        assert_eq!(
+            claim.outcome,
+            ReferenceOutcome::Ambiguous { at: 20 },
+            "{case}"
+        );
+        assert_eq!(comment.outcome, claim.outcome, "{case}");
+        assert_eq!(mock.take_calls(), fixture::expected::NO_OP_CALLS, "{case}");
     }
 }

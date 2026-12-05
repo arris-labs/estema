@@ -32,7 +32,7 @@ the recorded integers according to ADR 0002.
   round-trip, a signature for an unknown entity, and capture on an already
   split rim (still unsupported). Check with
   `cargo test --locked --workspace`.
-- [ ] Step 2 **[2]** — Apply the rule after kind filtering and deduplication
+- [x] Step 2 **[2]** — Apply the rule after kind filtering and deduplication
   in the resolver. Extend the geometry-free fixture and its test consumer
   to replay the same captured recipe against prepared unique, tied and
   deleted heads. Exercise the outcomes and call counts below through
@@ -47,8 +47,9 @@ the recorded integers according to ADR 0002.
 ## Acceptance
 
 Use the [shared fixture](../../tests/fixtures/first_referenced_fillet.rs)
-with the saved historical measurement 0. A pad-only edit from a cached
-successful graph that produces the unique split must call [20, 30]. Fillet
+with the saved historical measurement 0. The pad sweep starts from the
+cached 12 mm head, keeping sketch entity 9 current. A pad-only edit that
+produces the unique split must call [20, 30]. Fillet
 30 consumes 83, feature 40 reuses its result, and the winner and outputs
 agree with a fresh build of the same graph.
 
