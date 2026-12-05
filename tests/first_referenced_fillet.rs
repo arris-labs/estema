@@ -1,7 +1,8 @@
 use estema::GraphError;
 use estema::reference::{
     ProvenanceIssue, ReferenceError, ReferenceOutcome, ReferencePath, ReferenceRecipe,
-    ResultRecord, ResultScope, RoleRef, Signature, capture_reference, resolve_reference,
+    ReferenceReport, ResultRecord, ResultScope, RoleRef, Signature, capture_reference,
+    resolve_reference,
 };
 use estema::regeneration_order;
 use estema::runtime::{BlockReason, FeatureFailure, FeatureStatus, RebuildError};
@@ -291,6 +292,74 @@ fn assert_same_current_results(runtime: &fixture::Runtime, fresh: &fixture::Runt
         assert_eq!(
             result_without_revisions(runtime, feature.id),
             result_without_revisions(fresh, feature.id)
+        );
+    }
+}
+
+#[test]
+fn merged_lineage_replays_both_picks_through_incremental_and_fresh_runs() {
+    let mock = fixture::Mock::default();
+    let (mut runtime, incremental) = fixture::replay_merged_lineage(&mock);
+    let mut evaluators = mock.evaluators();
+
+    let revision = runtime.revision();
+    let no_op = runtime.rebuild(&mut evaluators).unwrap();
+    assert!(no_op.dirty.is_empty());
+    assert!(no_op.references.is_empty());
+    assert_eq!(no_op.order, fixture::expected::NO_OP_CALLS);
+    assert_eq!(mock.take_calls(), fixture::expected::NO_OP_CALLS);
+    assert_eq!(runtime.revision(), revision);
+
+    let authored = fixture::GRAPH
+        .iter()
+        .map(|entry| runtime.feature(entry.id).unwrap().clone());
+    let mut fresh = fixture::Runtime::new(authored).unwrap();
+    let fresh_report = fresh.rebuild(&mut evaluators).unwrap();
+    assert_eq!(fresh_report.order, fixture::expected::FIRST_BUILD_CALLS);
+    assert_eq!(mock.take_calls(), fixture::expected::FIRST_BUILD_CALLS);
+    assert_same_current_results(&runtime, &fresh);
+
+    let winner = fixture::expected::MERGED_WINNER;
+    let unrelated = fixture::expected::MERGED_UNRELATED_EDGE;
+    assert_ne!(
+        incremental.references[&30]["rim"].producer.revision,
+        fresh_report.references[&30]["rim"].producer.revision
+    );
+    for (model, report) in [(&runtime, incremental), (&fresh, fresh_report)] {
+        let pad = &model.current_result(20).unwrap().record;
+        let fillet = model.feature(30).unwrap();
+        assert!(!pad.signatures.contains_key(&winner));
+        assert_eq!(pad.inventory[&unrelated], "edge");
+        assert_eq!(
+            fillet.references["rim"].recipe.signature.as_ref(),
+            Some(&pad.signatures[&unrelated])
+        );
+        assert_eq!(report.references[&30].len(), fixture::MERGE_PICKS.len());
+        for (name, id, role, _) in fixture::MERGE_PICKS {
+            assert_eq!(
+                report.references[&30][name],
+                ReferenceReport {
+                    reference: id,
+                    producer: pad.scope,
+                    source: RoleRef {
+                        feature: 10,
+                        role: role.into()
+                    },
+                    candidates: vec![winner],
+                    outcome: ReferenceOutcome::Resolved {
+                        entity: pad.scope.entity(winner)
+                    },
+                },
+                "{report:#?}"
+            );
+        }
+        assert_eq!(
+            model.current_result(30).unwrap().output,
+            fixture::Output::TwoRimFillet {
+                radius_mm: 1,
+                rim: winner,
+                other_rim: winner
+            }
         );
     }
 }

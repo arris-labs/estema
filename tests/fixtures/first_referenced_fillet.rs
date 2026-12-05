@@ -2,8 +2,8 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 
 use estema::reference::{
-    EntityId, Generated, ReferenceOutcome, ReferencePath, ReferenceRecipe, ReferenceReport,
-    ResultRecord, ResultScope, RoleRef, Signature, capture_reference,
+    EntityId, EntityRef, Generated, ReferenceOutcome, ReferencePath, ReferenceRecipe,
+    ReferenceReport, ResultRecord, ResultScope, RoleRef, Signature, capture_reference,
 };
 use estema::runtime::{self, Evaluation, EvaluationError, EvaluationOutput};
 
@@ -132,6 +132,27 @@ pub const UNIQUE_SPLIT: Revision = Revision {
     ..SPLIT
 };
 
+pub const MERGE_PICKS: [(&str, &str, &str, EntityId); 2] = [
+    ("rim", FILLET_REFERENCE, SKETCH_CIRCLE, 91),
+    ("other_rim", "fillet other rim", "other", 92),
+];
+
+pub const MERGED: Revision = Revision {
+    id: 7,
+    sketch_revision: 7,
+    diameter_mm: 14,
+    height_mm: EDITED.height_mm,
+    sketch_inventory: &[
+        (13, "sketch_entity"),
+        (15, "sketch_entity"),
+        (17, "sketch_entity"),
+    ],
+    sketch_roles: &[(SKETCH_CIRCLE, 13), ("other", 15), ("lookalike", 17)],
+    pad_inventory: &[(84, "edge"), (85, "edge")],
+    pad_signatures: &[(85, -200)],
+    pad_generated: &[(13, &[84, 84]), (15, &[84]), (17, &[85])],
+};
+
 fn inventory(rows: &[(EntityId, &str)]) -> BTreeMap<EntityId, String> {
     rows.iter()
         .map(|&(entity, kind)| (entity, kind.into()))
@@ -240,10 +261,25 @@ pub fn authored_graph() -> Vec<AuthoredFeature> {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Output {
-    Sketch { diameter_mm: u32 },
-    Pad { diameter_mm: u32, height_mm: u32 },
-    Fillet { radius_mm: u32, rim: EntityId },
-    Independent { size_mm: u32 },
+    Sketch {
+        diameter_mm: u32,
+    },
+    Pad {
+        diameter_mm: u32,
+        height_mm: u32,
+    },
+    Fillet {
+        radius_mm: u32,
+        rim: EntityId,
+    },
+    TwoRimFillet {
+        radius_mm: u32,
+        rim: EntityId,
+        other_rim: EntityId,
+    },
+    Independent {
+        size_mm: u32,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -290,7 +326,7 @@ impl Mock {
         let output = match key {
             "sketch" => {
                 let diameter_mm = parameters["diameter_mm"];
-                let revision = [HEAD, EDITED]
+                let revision = [HEAD, EDITED, MERGED]
                     .into_iter()
                     .find(|row| row.diameter_mm == diameter_mm)
                     .expect("fixture sketch diameter");
@@ -311,7 +347,7 @@ impl Mock {
                 let Output::Sketch { diameter_mm } = sketch.output else {
                     panic!("pad requires the sketch output");
                 };
-                let revision = [HISTORICAL, HEAD, EDITED, LOST, SPLIT, UNIQUE_SPLIT]
+                let revision = [HISTORICAL, HEAD, EDITED, LOST, SPLIT, UNIQUE_SPLIT, MERGED]
                     .into_iter()
                     .find(|row| row.diameter_mm == diameter_mm && row.height_mm == height_mm)
                     .expect("fixture pad dimensions");
@@ -327,13 +363,23 @@ impl Mock {
                 });
             }
             "fillet" => {
-                let rim = input.inputs["rim"];
                 let pad = &input.upstream[&20].record;
-                assert_eq!(rim.result, pad.scope);
-                assert_eq!(pad.inventory[&rim.entity], "edge");
-                Output::Fillet {
-                    radius_mm: parameters["radius_mm"],
-                    rim: rim.entity,
+                let pad_edge = |edge: EntityRef<u64>| {
+                    assert_eq!(edge.result, pad.scope);
+                    assert_eq!(pad.inventory[&edge.entity], "edge");
+                    edge.entity
+                };
+                let radius_mm = parameters["radius_mm"];
+                let rim = pad_edge(input.inputs["rim"]);
+                if let Some(&other_rim) = input.inputs.get("other_rim") {
+                    assert_eq!(input.inputs.len(), 2);
+                    Output::TwoRimFillet {
+                        radius_mm,
+                        rim,
+                        other_rim: pad_edge(other_rim),
+                    }
+                } else {
+                    Output::Fillet { radius_mm, rim }
                 }
             }
             "independent" => Output::Independent {
@@ -461,6 +507,86 @@ pub fn replay_widen_comment(
     (runtime, rebuilt)
 }
 
+pub fn replay_merged_lineage(
+    mock: &Mock,
+) -> (Runtime, runtime::RebuildReport<u64, &'static str, Failure>) {
+    let mut graph = authored_graph();
+    graph[0]
+        .parameters
+        .insert("diameter_mm".into(), EDITED.diameter_mm);
+    let retained = reference_records(&EDITED);
+    graph[2].references = MERGE_PICKS
+        .into_iter()
+        .map(|(name, id, role, entity)| {
+            let pick = retained[1].scope.entity(entity);
+            let recipe =
+                capture_reference(pick, |producer| find_result(&retained, producer)).unwrap();
+            assert_eq!(
+                recipe.path,
+                ReferencePath::GeneratedFromRole {
+                    source: RoleRef {
+                        feature: 10,
+                        role: role.into()
+                    },
+                }
+            );
+            let stored = serde_json::to_string(&recipe).unwrap();
+            let restored = serde_json::from_str(&stored).unwrap();
+            assert_eq!(recipe, restored);
+            (
+                name.into(),
+                runtime::NamedReference {
+                    id,
+                    recipe: restored,
+                },
+            )
+        })
+        .collect();
+    drop(retained);
+    assert_eq!(mock.take_calls(), expected::NO_OP_CALLS);
+
+    let mut runtime = Runtime::new(graph).unwrap();
+    let mut evaluators = mock.evaluators();
+    let initial = runtime.rebuild(&mut evaluators).unwrap();
+    assert_eq!(mock.take_calls(), expected::FIRST_BUILD_CALLS);
+    let pad = &runtime.current_result(20).unwrap().record;
+    assert_eq!(initial.references[&30].len(), MERGE_PICKS.len());
+    for (name, id, role, entity) in MERGE_PICKS {
+        assert_eq!(
+            initial.references[&30][name],
+            ReferenceReport {
+                reference: id,
+                producer: pad.scope,
+                source: RoleRef {
+                    feature: 10,
+                    role: role.into()
+                },
+                candidates: vec![entity],
+                outcome: ReferenceOutcome::Resolved {
+                    entity: pad.scope.entity(entity)
+                },
+            }
+        );
+    }
+    assert_eq!(
+        runtime.current_result(30).unwrap().output,
+        Output::TwoRimFillet {
+            radius_mm: 1,
+            rim: 91,
+            other_rim: 92,
+        }
+    );
+    let independent = runtime.current_result(40).unwrap().clone();
+
+    set_parameter(&mut runtime, 10, "diameter_mm", MERGED.diameter_mm);
+    let rebuilt = runtime.rebuild(&mut evaluators).unwrap();
+    assert_eq!(rebuilt.dirty, [10, 20, 30].into(), "{rebuilt:#?}");
+    assert_eq!(rebuilt.order, expected::DIAMETER_CALLS, "{rebuilt:#?}");
+    assert_eq!(mock.take_calls(), expected::DIAMETER_CALLS, "{rebuilt:#?}");
+    assert_eq!(runtime.current_result(40), Some(&independent));
+    (runtime, rebuilt)
+}
+
 pub mod expected {
     pub const HISTORICAL_PICK: u64 = 70;
     pub const HEAD_WINNER: u64 = 81;
@@ -469,6 +595,8 @@ pub mod expected {
     pub const LAST_ORIGIN: u64 = 9;
     pub const SPLIT_CANDIDATES: &[u64] = &[82, 83];
     pub const SPLIT_WINNER: u64 = 83;
+    pub const MERGED_WINNER: u64 = 84;
+    pub const MERGED_UNRELATED_EDGE: u64 = 85;
 
     // Each entry denotes one evaluator call, in dispatch order.
     pub const FIRST_BUILD_CALLS: &[u64] = &[10, 20, 30, 40];
