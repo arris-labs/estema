@@ -1,114 +1,38 @@
 use std::fmt::Debug;
 
 use estema::reference::{
-    EntityId, ProvenanceIssue, ReferenceError, ReferenceOutcome, ReferencePath, ReferenceRecipe,
+    ProvenanceIssue, ReferenceError, ReferenceOutcome, ReferencePath, ReferenceRecipe,
     ReferenceReport, ResultRecord, RoleRef, resolve_reference,
 };
-use estema::runtime::{BlockReason, FeatureStatus, RebuildReport};
+use estema::runtime::RebuildReport;
 use estema_check::{CheckError, check_reference};
-use serde::Deserialize;
 
 // The core integration test also uses this adapter, including its retry helpers.
 #[allow(dead_code)]
 #[path = "../../../tests/fixtures/first_referenced_fillet.rs"]
 mod fixture;
 
-#[derive(Deserialize)]
-struct ReplayExpectations {
-    historical_pick: EntityId,
-    variants: Vec<ReplayVariant>,
-}
+#[path = "../../../tests/fixtures/fillet_replay.rs"]
+mod replay;
 
-#[derive(Deserialize)]
-struct ReplayVariant {
-    name: String,
-    diameter_mm: u32,
-    height_mm: u32,
-    incremental_calls: Vec<u64>,
-    fresh_calls: Vec<u64>,
-    candidates: Vec<EntityId>,
-    outcome: ReplayOutcome,
-}
-
-#[derive(Clone, Copy, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-enum ReplayOutcome {
-    Resolved { entity: EntityId },
-    Ambiguous { at: u64 },
-    Lost { at: u64, last_matched: EntityId },
-}
-
-use ReplayOutcome::{Ambiguous, Lost, Resolved};
+use replay::ReplayOutcome::Lost;
 
 fn assert_replay<RefId: AsRef<str> + Clone + Debug + Eq>(
     runtime: &fixture::Runtime<RefId>,
     report: &RebuildReport<u64, RefId, fixture::Failure>,
-    variant: &ReplayVariant,
-    picks: &[(&str, &str, &str, EntityId)],
+    variant: &replay::ReplayVariant,
 ) -> [Option<fixture::Output>; 4] {
+    let outputs = replay::assert_report(runtime, report, variant);
     let lookup = |id| runtime.current_result(id).map(|result| &result.record);
-    let pad = lookup(20).unwrap();
-    let claims = &report.references[&30];
     let inputs = &runtime.feature(30).unwrap().references;
-    assert_eq!(claims.len(), picks.len());
-    assert_eq!(inputs.len(), picks.len());
-    for &(name, id, role, _) in picks {
+    for (name, claim) in &report.references[&30] {
         let input = &inputs[name];
-        let claim = &claims[name];
-        assert_eq!(input.id.as_ref(), id);
-        assert_eq!(
-            claim,
-            &ReferenceReport {
-                reference: input.id.clone(),
-                producer: pad.scope,
-                source: RoleRef {
-                    feature: 10,
-                    role: role.into(),
-                },
-                candidates: variant.candidates.clone(),
-                outcome: match variant.outcome {
-                    Resolved { entity } => ReferenceOutcome::Resolved {
-                        entity: pad.scope.entity(entity),
-                    },
-                    Ambiguous { at } => ReferenceOutcome::Ambiguous { at },
-                    Lost { at, last_matched } => ReferenceOutcome::Lost {
-                        at,
-                        last_matched: Some(lookup(10).unwrap().scope.entity(last_matched)),
-                    },
-                },
-            },
-            "{name}: {report:#?}"
-        );
         assert_eq!(
             check_reference(&input.id, &input.recipe, lookup, claim),
             Ok(())
         );
     }
-
-    [10, 20, 30, 40].map(|id| {
-        if id == 30 && !matches!(variant.outcome, Resolved { .. }) {
-            assert!(runtime.current_result(id).is_none());
-            assert_eq!(
-                report.statuses[&id],
-                FeatureStatus::Blocked {
-                    stale_revision: runtime
-                        .stale_result(id)
-                        .map(|result| result.record.scope.revision),
-                    reason: BlockReason::UnresolvedReference { name: "rim".into() },
-                }
-            );
-            None
-        } else {
-            let result = runtime.current_result(id).unwrap();
-            assert_eq!(
-                report.statuses[&id],
-                FeatureStatus::Current {
-                    revision: result.record.scope.revision
-                }
-            );
-            Some(result.output.clone())
-        }
-    })
+    outputs
 }
 
 fn check_corrupt_replay(runtime: &fixture::Runtime<String>, claim: &ReferenceReport<u64, String>) {
@@ -152,64 +76,21 @@ fn check_corrupt_replay(runtime: &fixture::Runtime<String>, claim: &ReferenceRep
 fn persistence_replay_reproduces_the_referenced_fillet_sweep() {
     use fixture::expected::*;
 
-    let expectations: ReplayExpectations = serde_json::from_str(include_str!(
-        "../../../tests/fixtures/first_referenced_fillet.json"
-    ))
-    .unwrap();
+    let variants = replay::variants();
     let recipe = fixture::capture_historical_recipe();
-    assert_eq!(expectations.historical_pick, HISTORICAL_PICK);
-    let original_pick = [(
-        "rim",
-        fixture::FILLET_REFERENCE,
-        fixture::SKETCH_CIRCLE,
-        expectations.historical_pick,
-    )];
-    let edited_variant = expectations
-        .variants
+    let edited_variant = variants
         .iter()
         .find(|variant| variant.name == "edited")
         .unwrap();
 
-    for variant in &expectations.variants {
+    for variant in &variants {
         let name = &variant.name;
         let merged = name == "merged";
-        let picks: &[_] = if merged {
-            &fixture::MERGE_PICKS
-        } else {
-            &original_pick
-        };
         // Keep only the authored record and output values from the saving runtime.
         let (saved, incremental_outputs) = {
             let mock = fixture::Mock::default();
-            let (runtime, report) = if merged {
-                fixture::replay_merged_lineage(&mock)
-            } else {
-                let mut graph = fixture::authored_graph();
-                graph[2].references.get_mut("rim").unwrap().recipe = recipe.clone();
-                graph[1]
-                    .parameters
-                    .insert("height_mm".into(), fixture::HISTORICAL.height_mm);
-                let mut runtime = fixture::Runtime::new(graph).unwrap();
-                let mut evaluators = mock.evaluators();
-                runtime.rebuild(&mut evaluators).unwrap();
-                assert_eq!(mock.take_calls(), FIRST_BUILD_CALLS, "{name}");
-                fixture::set_parameter(&mut runtime, 20, "height_mm", fixture::HEAD.height_mm);
-                let mut report = runtime.rebuild(&mut evaluators).unwrap();
-                if variant.diameter_mm != fixture::HEAD.diameter_mm {
-                    assert_eq!(mock.take_calls(), PAD_HEIGHT_CALLS, "{name}");
-                    fixture::set_parameter(&mut runtime, 10, "diameter_mm", variant.diameter_mm);
-                    report = runtime.rebuild(&mut evaluators).unwrap();
-                }
-                if variant.height_mm != fixture::HEAD.height_mm {
-                    assert_eq!(mock.take_calls(), DIAMETER_CALLS, "{name}");
-                    fixture::set_parameter(&mut runtime, 20, "height_mm", variant.height_mm);
-                    report = runtime.rebuild(&mut evaluators).unwrap();
-                }
-                assert_eq!(mock.take_calls(), variant.incremental_calls, "{name}");
-                (runtime, report)
-            };
-            assert_eq!(report.order, variant.incremental_calls, "{name}");
-            let outputs = assert_replay(&runtime, &report, variant, picks);
+            let (runtime, report) = replay::incremental(&mock, variant, fixture::authored_graph());
+            let outputs = assert_replay(&runtime, &report, variant);
             (
                 serde_json::to_string(&runtime.authored_graph()).unwrap(),
                 outputs,
@@ -230,7 +111,7 @@ fn persistence_replay_reproduces_the_referenced_fillet_sweep() {
         assert_eq!(report.order, variant.fresh_calls, "{name}");
         assert_eq!(mock.take_calls(), variant.fresh_calls, "{name}");
         assert_eq!(
-            assert_replay(&runtime, &report, variant, picks),
+            assert_replay(&runtime, &report, variant),
             incremental_outputs,
             "{name}"
         );
@@ -252,7 +133,7 @@ fn persistence_replay_reproduces_the_referenced_fillet_sweep() {
                 recipe.signature.as_ref()
             );
         }
-        if name == "head" || !matches!(variant.outcome, Resolved { .. }) {
+        if name == "head" || !matches!(variant.outcome, replay::ReplayOutcome::Resolved { .. }) {
             let parameters = runtime.feature(10).unwrap().parameters.clone();
             let dirty = runtime.dirty().clone();
             let comment = fixture::apply_widen_comment(&mut runtime, &saved_recipe);
@@ -277,7 +158,7 @@ fn persistence_replay_reproduces_the_referenced_fillet_sweep() {
                 assert_eq!(edited.dirty, [10, 20, 30].into());
                 assert_eq!(mock.take_calls(), DIAMETER_CALLS);
                 assert_eq!(runtime.current_result(40), Some(&independent));
-                assert_replay(&runtime, &edited, edited_variant, picks);
+                assert_replay(&runtime, &edited, edited_variant);
             } else {
                 assert_eq!(
                     runtime.feature(10).unwrap().parameters,

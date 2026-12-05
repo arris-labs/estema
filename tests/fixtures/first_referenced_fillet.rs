@@ -526,12 +526,20 @@ pub fn replay_widen_comment(
 pub fn replay_merged_lineage(
     mock: &Mock,
 ) -> (Runtime, runtime::RebuildReport<u64, &'static str, Failure>) {
-    let mut graph = authored_graph();
-    graph[0]
+    replay_merged_lineage_from_graph(mock, authored_graph())
+}
+
+pub fn replay_merged_lineage_from_graph(
+    mock: &Mock,
+    mut graph: Vec<AuthoredFeature>,
+) -> (Runtime, runtime::RebuildReport<u64, &'static str, Failure>) {
+    let sketch = graph.iter_mut().find(|feature| feature.id == 10).unwrap();
+    sketch
         .parameters
         .insert("diameter_mm".into(), EDITED.diameter_mm);
     let retained = reference_records(&EDITED);
-    graph[2].references = MERGE_PICKS
+    let fillet = graph.iter_mut().find(|feature| feature.id == 30).unwrap();
+    fillet.references = MERGE_PICKS
         .into_iter()
         .map(|(name, id, role, entity)| {
             let pick = retained[1].scope.entity(entity);

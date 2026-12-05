@@ -22,9 +22,13 @@ array order. Run the same executable source on native and wasm32-wasip1
 under Wasmtime. Hash the emitted bytes on the host. The public API, stored
 graph format and wasm32-unknown-unknown core target stay as they are.
 
+The checker test and example share the incremental sweep and JSON
+expectation checks. Report JSON includes dispatch, dirty features,
+reference claims with result scopes, and typed statuses with revisions.
+
 ## Steps
 
-- [ ] Step 1 **[2]** — Implement the replay and canonical report example.
+- [x] Step 1 **[2]** — Implement the replay and canonical report example.
   Run it on native and wasm32-wasip1 and compare its output.
 - [ ] Step 2 **[1]** — Add the digest comparison to the local gate with a
   report diff on mismatch. Run the standalone parity script and full gate.
