@@ -69,6 +69,8 @@ the same recipe resolves 82 with candidates `[82]`.
 The Rust mock retains its origin-first tables for the existing variants.
 The weak variant uses an output-first table, and the precise control
 copies its emitted record and removes the two `9 → 83` rows.
+The Python mock expands its output-first table into singleton output
+lists and passes these through the existing typed `Generated` construction.
 
 ## Steps
 
@@ -90,7 +92,7 @@ copies its emitted record and removes the two `9 → 83` rows.
   (10). Confirm that the checker accepts the precise-origin control
   against its own records. Run
   `cargo test --locked -p estema-check --test first_referenced_fillet persistence_replay`.
-- [ ] Step 3 **[2]** — In `tests/python/test_runtime.py`, implement the
+- [x] Step 3 **[2]** — In `tests/python/test_runtime.py`, implement the
   coarse-history conversion with the installed wheel's typed
   `Generated` records. Let the shared sweep drive the incremental
   rebuild, standalone comment replay, and save/load with fresh callbacks.

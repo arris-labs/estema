@@ -58,6 +58,8 @@ PAD_HISTORY = {
     (12, 11): (SPLIT_ORIGINS, {82: -600, 83: 0}),
     (14, 8): ([(13, [84, 84]), (15, [84]), (17, [85])], {85: -200}),
 }
+# The coarse history lists each output and its plausible origins in order.
+WEAK_PAD_HISTORY = [(83, [11, 9]), (86, [9]), (82, [9]), (83, [9]), (92, [11])]
 
 
 def graph(diameter=10, height=8, references=None):
@@ -133,7 +135,15 @@ class Mock:
         assert sketch.output is self.outputs[10]
         diameter = sketch.output.parameters["diameter_mm"]
         height = parameters["height_mm"]
-        origins, signatures = PAD_HISTORY[diameter, height]
+        if (diameter, height) == (12, 12):
+            origins = [
+                (origin, [output])
+                for output, plausible_origins in WEAK_PAD_HISTORY
+                for origin in plausible_origins
+            ]
+            signatures = {83: 0, 82: 0, 92: 0}
+        else:
+            origins, signatures = PAD_HISTORY[diameter, height]
         return EvaluationSuccess(
             self.output(feature, {**sketch.output.parameters, **parameters}),
             inventory={
@@ -192,6 +202,20 @@ def assert_replay_report(runtime, report, variant, stale_fillet=None):
     expected = variant["outcome"]
     records = retained_records(runtime)
     sketch, pad = records[10], records[20]
+    if variant["name"] == "weak_provenance":
+        assert sketch.roles == {"circle": 9, "other": 11}
+        assert pad.inventory == {83: "edge", 86: "face", 82: "edge", 92: "edge"}
+        assert pad.generated == [
+            Generated(sketch.scope.entity(11), [83]),
+            Generated(sketch.scope.entity(9), [83]),
+            Generated(sketch.scope.entity(9), [86]),
+            Generated(sketch.scope.entity(9), [82]),
+            Generated(sketch.scope.entity(9), [83]),
+            Generated(sketch.scope.entity(11), [92]),
+        ]
+        assert pad.signatures == {
+            entity: Signature(RIM_SIGNATURE_SCHEMA, 0) for entity in (83, 82, 92)
+        }
     if expected["kind"] == "resolved":
         outcome = ReferenceOutcome.Resolved(pad.scope.entity(expected["entity"]))
     elif expected["kind"] == "ambiguous":
@@ -321,9 +345,13 @@ def test_runtime_replay_sweep(variant):
             report = runtime.rebuild(adapters)
             if variant["height_mm"] != 8:
                 assert_calls(mock, report, [10, 20, 30])
+                cached = {feature: runtime.current_result(feature) for feature in (10, 40)}
                 stale_fillet = runtime.current_result(30)
+                assert stale_fillet.output.rim == 91
                 runtime.set_parameters(20, {"height_mm": variant["height_mm"]})
                 report = runtime.rebuild(adapters)
+                assert report.dirty == [20, 30]
+                assert_current_snapshot(runtime, cached)
 
     assert runtime.feature(10).parameters == {"diameter_mm": variant["diameter_mm"]}
     assert runtime.feature(20).parameters == {"height_mm": variant["height_mm"]}
@@ -358,6 +386,7 @@ def test_runtime_replay_sweep(variant):
         assert fresh.stale_result(feature) is None
     fresh_mock = Mock()
     reloaded = fresh.rebuild(fresh_mock.evaluators())
+    assert reloaded.dirty == FEATURES
     assert_calls(fresh_mock, reloaded, variant["fresh_calls"])
     outputs = assert_replay_report(fresh, reloaded, variant)
     assert outputs == incremental
