@@ -16,8 +16,11 @@ conducts the remaining plan and then retires it.
 
 1. Read the step, design deltas, acceptance and applicable project rules.
    Establish the starting HEAD and preserve unrelated changes.
-2. Implement the step and its fixture or check. Run its focused verification
-   and review the diff against the plan and [review checklist](../../review.md).
+2. Implement the step and its fixture or check. When changing a Rust
+   evaluator interface, compile one representative fixture call site and
+   run Clippy on that test target with the applicable features before
+   expanding the fixture. Run the step's focused verification and review
+   the diff against the plan and [review checklist](../../review.md).
    Record settled implementation choices in the plan or cited ADR.
 3. Tick the step after verification and commit the step and checkbox
    together using the [git rules](../../rules/git.md). Report the commit,
@@ -30,8 +33,10 @@ conducts the remaining plan and then retires it.
 - Run steps in dependency order, one fresh step agent at a time. Select
   the tier from the grade or override and set the model and effort using
   the [tiers file](../../tiers.md). Provide the repository, plan path,
-  step number, step instructions, starting SHA, acceptance and targeted
-  reading list. The agent returns the commit, checks and any blocker.
+  step number, step instructions, starting SHA, acceptance and focused
+  verification commands. Point the agent to the relevant plan sections,
+  rules and source entry points so it can start with those passages.
+  The agent returns the commit, checks and any blocker.
 - Wait for terminal agent handback. Verify the commit, checkbox and
   changed files before starting the next step. On an incomplete handback,
   inspect the checkout and any running checks. Give one retry a fresh

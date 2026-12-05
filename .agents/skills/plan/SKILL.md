@@ -26,7 +26,8 @@ argument-hint: <slug, milestone or accepted idea>
    Where relevant, include installed-wheel or wasm checks and preserve the
    geometry-free fixture path.
 5. Confirm named files and commands exist or are delivered by a step.
-   Present the graded steps, acceptance and open decisions. A planning
-   request ends with the plan.
+   Present the graded steps, acceptance and open decisions. If an idea
+   remains, link to it and name the outstanding decisions that keep it
+   open. A planning request ends with the plan.
 
 `$ARGUMENTS`
