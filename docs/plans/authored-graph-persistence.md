@@ -76,7 +76,7 @@ contracts.
   and retry in a fresh loaded runtime. Use fresh mock callbacks and verify
   actual callback logs alongside report order. Run
   `cargo test --locked -p estema --test first_referenced_fillet persistence_reload`.
-- [ ] Step 3 **[2]** — Reuse the
+- [x] Step 3 **[2]** — Reuse the
   [geometry-free fixture](../../tests/fixtures/first_referenced_fillet.rs)
   and add the saved-graph sweep to
   [the checker integration tests](../../crates/estema-check/tests/first_referenced_fillet.rs).

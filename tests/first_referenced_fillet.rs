@@ -14,7 +14,7 @@ use serde_json::json;
 #[path = "fixtures/first_referenced_fillet.rs"]
 mod fixture;
 
-use fixture::{COMMENT_REFERENCE, find_result, set_parameter};
+use fixture::{COMMENT_REFERENCE, capture_historical_recipe, find_result, set_parameter};
 
 #[test]
 fn authored_order_is_independent_of_dispatch_order() {
@@ -1091,12 +1091,6 @@ fn fixture_schedule() {
         regeneration_order(graph, [sketch, sketch]).unwrap(),
         fixture::expected::DIAMETER_CALLS
     );
-}
-
-fn capture_historical_recipe() -> ReferenceRecipe<u64> {
-    let records = fixture::reference_records(&fixture::HISTORICAL);
-    let pick = records[1].scope.entity(fixture::expected::HISTORICAL_PICK);
-    capture_reference(pick, |producer| find_result(&records, producer)).unwrap()
 }
 
 fn restored_historical_recipe() -> ReferenceRecipe<u64> {

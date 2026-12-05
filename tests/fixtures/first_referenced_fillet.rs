@@ -217,7 +217,7 @@ pub fn reference_records(revision: &Revision) -> [ResultRecord<u64>; 2] {
 
 pub type Parameters = BTreeMap<String, u32>;
 pub type AuthoredFeature = runtime::Feature<u64, Parameters, &'static str>;
-pub type Runtime = runtime::Runtime<u64, Parameters, &'static str, Output>;
+pub type Runtime<RefId = &'static str> = runtime::Runtime<u64, Parameters, RefId, Output>;
 
 pub fn authored_graph() -> Vec<AuthoredFeature> {
     GRAPH
@@ -415,14 +415,20 @@ pub fn find_result(records: &[ResultRecord<u64>], producer: u64) -> Option<&Resu
         .find(|record| record.scope.producer == producer)
 }
 
-pub fn set_parameter(runtime: &mut Runtime, feature: u64, key: &str, value: u32) {
+pub fn capture_historical_recipe() -> ReferenceRecipe<u64> {
+    let records = reference_records(&HISTORICAL);
+    let pick = records[1].scope.entity(expected::HISTORICAL_PICK);
+    capture_reference(pick, |producer| find_result(&records, producer)).unwrap()
+}
+
+pub fn set_parameter<RefId>(runtime: &mut Runtime<RefId>, feature: u64, key: &str, value: u32) {
     let mut parameters = runtime.feature(feature).unwrap().parameters.clone();
     *parameters.get_mut(key).unwrap() = value;
     runtime.set_parameters(feature, parameters).unwrap();
 }
 
-pub fn apply_widen_comment(
-    runtime: &mut Runtime,
+pub fn apply_widen_comment<RefId>(
+    runtime: &mut Runtime<RefId>,
     recipe: &ReferenceRecipe<u64>,
 ) -> ReferenceReport<u64, &'static str> {
     let claim = runtime.resolve(COMMENT_REFERENCE, recipe).unwrap();
