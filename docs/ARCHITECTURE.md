@@ -76,11 +76,26 @@ order, scope and outcome from the recipe and exact records used during
 replay. The checker compares that reconstruction to the supplied claim.
 [Checker source](../crates/estema-check/src/lib.rs)
 
-## Bindings and planned work
+## Python binding
 
-The optional PyO3 module exposes the planner with unsigned 64-bit feature
-IDs and structured `GraphError.args`. The wheel targets Python 3.10+ abi3.
-The core builds for wasm32. Runtime and reference bindings for Python,
-native/wasm report parity, feature insertion, deletion and reorder, and
-kernel-backed integration fixtures are planned.
-[Binding source](../src/python.rs)
+The optional PyO3 module exposes the planner, runtime and reference replay
+with unsigned 64-bit IDs, structured errors and typed records. It uses the
+same Rust scheduler, staged rebuild and resolver. Python evaluators take the
+feature ID, a copy of the JSON parameters, the resolved inputs and cached
+upstream results. Evaluator outputs keep their Python object identity as
+long as the runtime reuses them. Callback exceptions abort the staged run
+and propagate to the caller. The binding guards reentrant access during
+dispatch.
+
+Python `Runtime.save()` and `Runtime.load()` use the Rust v1 authored graph
+record as JSON text. The Python wheel targets Python 3.10+ abi3 and ships
+type stubs. The Rust and installed-wheel suites use the same geometry-free
+replay expectations with their own test evaluators. [Binding source](../src/python.rs) ·
+[Python runtime contract](adr/0005-python-runtime.md) ·
+[Replay expectations](../tests/fixtures/first_referenced_fillet.json)
+
+## Planned work
+
+The core builds for wasm32. Native/wasm report digest parity, a weak-provenance
+adapter, feature insertion, deletion and reorder, and kernel-backed integration
+fixtures are planned.

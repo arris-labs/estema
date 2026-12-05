@@ -31,7 +31,8 @@ baseline. Cycle 1 Rust work implements historical pick capture, incremental
 rebuild, split and merged-lineage replay, and independent checking. The
 runtime supports authored order, atomic explicit dependency replacement,
 suppression and inclusive rollback with committed result visibility. Rust
-callers can save the authored graph, including pending edits, and reload
-it with fresh evaluators. The
+and Python callers can replay historical picks, save pending authored edits
+and reload the graph with fresh evaluators. The installed Python wheel runs
+the shared replay sweep. The
 [roadmap](docs/ROADMAP.md#cycle-1--rebuild-a-referenced-fillet) tracks the
-remaining acceptance work, starting with Python replay.
+remaining runtime parity and consumer adapter work.

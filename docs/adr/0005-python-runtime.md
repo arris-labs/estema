@@ -26,7 +26,8 @@ edits. A marker of `None` selects the head. Parameter objects passed
 from Python use `None`, booleans, integers within the signed or unsigned
 64-bit range, finite floats, strings, lists and dictionaries with string
 keys. The binding copies these values and rejects cyclic or excessively
-nested containers.
+nested containers. Parameter comparison uses the exact floating-point bits,
+so changing the sign of a floating-point zero marks the feature dirty.
 
 `rebuild(evaluators)` takes a mapping of saved evaluator keys to callbacks
 with positional arguments `(feature, parameters, inputs, upstream)`.
@@ -144,6 +145,12 @@ with pending activation and parameter edits. A fresh runtime starts
 with empty caches, rebuilds using fresh Python callbacks, and resolves
 both named inputs to edge 81.
 [Installed-wheel fixture](../../tests/python/test_records.py)
+
+The shared Cycle 1 sweep uses another fixture to exercise a unique split
+with candidates `[82, 83]` and winner 83, a tied split, merged lineages and
+loss beside a lookalike. The Rust and Python suites each apply the same
+expectation table to their own mock evaluators. [Replay expectations](../../tests/fixtures/first_referenced_fillet.json) ·
+[Python replay suite](../../tests/python/test_runtime.py)
 
 ## Alternatives and consequences
 

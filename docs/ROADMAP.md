@@ -46,6 +46,14 @@ filters and `tools/check.sh` passed. The
 [saved replay](DATA-MODEL.md#authored-graph-persistence) record the
 storage contract and rebuilt outcomes.
 
+Python replay was verified at `7ef4a673eb6a9e4e60fdb2747aa023efec487d5f`.
+The focused `runtime`, `records` and `replay` pytest filters and
+`tools/check.sh` passed. The full installed-wheel suite also passed on
+Python 3.10. The shared expectation table covers the moved rim, the
+diameter edit, unique and tied splits, merged lineages and loss. Each
+language rebuilds with its own mock evaluator. [Python runtime decision](adr/0005-python-runtime.md) ·
+[Replay expectations](../tests/fixtures/first_referenced_fillet.json)
+
 ### Acceptance fixture — comment on an earlier operation
 
 1. In the mock, sketch 10 defines a 10 mm diameter, pad 20 produces its
@@ -70,10 +78,10 @@ storage contract and rebuilt outcomes.
    In both cases the consumer can explain what happened using caller IDs,
    and the pending comment causes no parameter write or evaluator call.
 
-All four steps run in the Rust fixture. The split sweep also checks that
-a unique signature selects edge 83, a tied split or deleted rim blocks
-fillet dispatch, and a pending comment on either unresolved head
-performs zero parameter writes and evaluator calls.
+All four steps run in the Rust and installed-wheel Python fixtures. The
+split sweep also checks that a unique signature selects edge 83, a tied
+split or deleted rim blocks fillet dispatch, and a pending comment on
+either unresolved head performs zero parameter writes and evaluator calls.
 
 ### Cycle acceptance progress
 
@@ -82,11 +90,11 @@ performs zero parameter writes and evaluator calls.
 | Incremental equivalence | Diameter, radius-only, pad-only and no-op call counts. Incremental and fresh builds agree for the moved rim, the unique split and the merge of two rims into edge 84. Tied signatures and a deleted continuation block the fillet. | — |
 | Partial results and edits | A failed or suppressed pad blocks the fillet while the independent feature updates. The runtime exposes stale outputs, preserves the snapshot on interruption and retries. Restoration and inclusive rollback dispatch only eligible features. Cyclic authored edits are rejected atomically at the head and in the inactive suffix. | — |
 | Persistence and checking | The versioned authored graph preserves pending edits and activation. Fresh evaluators reproduce the moved rim, diameter edit, unique and tied splits, merge and loss after reload. The independent checker verifies the fresh claims and rejects false winners, missing or swapped candidates and incorrect loss blame. It also rejects a formerly resolved merge claim after removal of its origin row. | — |
-| Runtime parity | Shuffled graph input in Rust, the wasm core build, and the 0.1.0 planner example in an installed Python wheel. | Python replay, native/wasm report digest parity and a weak-provenance adapter. |
+| Runtime parity | Rust and the installed Python wheel reproduce the shared replay expectations, including call order, candidates, status and blame. Both exercise shuffled graph input. The wasm core builds. | Native/wasm report digest parity and a weak-provenance adapter. |
 | Consumer adapters | Geometry-free test adapter. | Arris bolt-pattern wall tracking and a named corpus selection that consumes a Laman sketch. |
 
-Next, run the Cycle 1 replay fixtures through Python toward runtime
-parity.
+Next, compare canonical report digests for the Cycle 1 fixtures on native
+and wasm32, including a weak-provenance adapter.
 
 ## Cycle 2 — the consumer gate
 
