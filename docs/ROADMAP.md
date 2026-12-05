@@ -3,11 +3,42 @@
 The shipped baseline is the deterministic feature-graph regeneration
 planner in Rust and Python.
 
+The first consumer is a chat-and-3D CAD. A user can scroll back to an
+operation, pick geometry visible at that step and attach an edit request.
+The application owns the history view, picking, comments and the feature
+catalogue that gives an instruction like “2 mm wider” its meaning. Estema
+supplies the provenance behind the pick, resolves it in the current model
+and reports the effects of the edit. The cycles below are planned.
+
 ## Cycle 1 — rebuild a referenced fillet
 
 The first slice takes a parameter edit through evaluator dispatch, persistent
 reference resolution and independent checking. Use the geometry-free
 sketch → pad → fillet fixture with an independent branch.
+
+### Acceptance fixture — comment on an earlier operation
+
+1. In the mock, sketch 10 defines a 10 mm diameter, pad 20 produces its
+   rim, and fillet 30 consumes the rim. Keep a result from the pad step
+   for inspection. At the current head, the fillet is active and the pad
+   has been regenerated with new entity IDs.
+2. Browse to the saved step and pick its rim. Given the producer, result
+   revision and picked entity ID, capture a reference recipe from that
+   result's provenance. Have the test consumer attach the recipe to
+   “make this 2 mm wider.” Release the inspected result and round-trip
+   the recipe. Browsing and capture leave the head revision, rollback
+   marker and dirty set unchanged and invoke zero evaluators.
+3. Resolve the recipe at the current head. Assert the current pad rim is
+   edge 81 and its lineage leads to the selected sketch circle. The test
+   consumer maps that role to the diameter parameter on 10 and applies
+   the edit to the current graph. Assert a 12 mm diameter, evaluator
+   calls [10, 20, 30], and the same result as a fresh build. Independent
+   feature 40 keeps its cached output.
+4. Replay the same comment against two other heads. With a tied split,
+   report candidates [82, 83] and blame feature 20. With the rim deleted,
+   report the lost reference and blame 20 even if a lookalike exists.
+   In both cases the consumer can explain what happened using caller IDs,
+   and the pending comment causes no parameter write or evaluator call.
 
 Completion requires the [Cycle 1 assertions](../SEED.md#6-core-features-and-acceptance)
 for incremental and fresh equivalence, partial results and interruption,
@@ -16,6 +47,15 @@ native/wasm parity, and separate consumer adapter fixtures.
 
 ## Cycle 2 — the consumer gate
 
-Replay a real consumer edit sequence, including repair, with report and
-evaluator call-count assertions. Measure planning and regeneration
-separately before revisiting invalidation or scheduling.
+Replay a recorded consumer session from historical pick through comment,
+edit and rebuild. Include a patterned hole: selecting instance 3 must
+preserve its instance role. If the catalogue exposes only a shared source
+diameter, the consumer can ask whether to change all instances before
+issuing an edit. Assert the selected role, affected feature IDs and
+evaluator calls so that a silently broadened edit fails the replay.
+
+Cover insertion, reorder, suppression, deletion and an explicit rollback
+marker move. For a split, replay the user's choice of a candidate and
+verify that the repaired reference survives the next regeneration. Check
+reports and evaluator call counts at each edit. Measure planning and
+regeneration separately before revisiting invalidation or scheduling.
