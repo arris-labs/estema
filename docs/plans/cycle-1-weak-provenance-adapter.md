@@ -98,12 +98,22 @@ lists and passes these through the existing typed `Generated` construction.
   rebuild, standalone comment replay, and save/load with fresh callbacks.
   Check emitted row order and scopes as well as the shared outcomes.
   Run `tools/check-python.sh -k weak_provenance`.
-- [ ] Step 4 **[1]** — Verify that the shared variant loop in
+- [x] Step 4 **[1]** — Verify that the shared variant loop in
   `examples/report_parity.rs` includes the weak case for incremental and
   fresh rebuilds with both ordinary and shuffled feature input. Inspect
   the native report for the expected case and run
   `tools/check-report-parity.sh` and `tools/check.sh`. Record the shared
   digest as verification evidence for retirement.
+
+The parity example runs the shared sweep with ordinary and shuffled feature
+input and compares the full reports. The native `weak_provenance` case
+dispatches `[20]` incrementally and `[10, 20, 40]` on a fresh rebuild.
+Both claims carry pad 20's current scope, source `(10, circle)`, ordered
+candidates `[83, 82]` and ambiguity at pad 20. Fillet 30 is blocked on
+`rim`, with a stale revision only in the incremental run.
+`tools/check-report-parity.sh` and `tools/check.sh` passed with matching
+native and Wasm report SHA-256
+`985257d7729c6cb8e155ca015b2763a3f0869d423123e5b6274a925befdda11f`.
 
 ## Acceptance
 
