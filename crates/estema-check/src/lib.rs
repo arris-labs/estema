@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use std::fmt;
 
 use estema::reference::{
-    ProvenanceIssue, ReferenceError, ReferenceOutcome, ReferencePath, ReferenceRecipe,
+    EntityId, ProvenanceIssue, ReferenceError, ReferenceOutcome, ReferencePath, ReferenceRecipe,
     ReferenceReport, ResultRecord,
 };
 
@@ -93,8 +93,13 @@ pub fn check_reference<'a, Id: Copy + Ord + 'a, RefId: Clone + Eq>(
         [entity] => ReferenceOutcome::Resolved {
             entity: result.scope.entity(*entity),
         },
-        _ => ReferenceOutcome::Ambiguous {
-            at: recipe.producer,
+        _ => match split_winner(recipe, result, &candidates) {
+            Some(entity) => ReferenceOutcome::Resolved {
+                entity: result.scope.entity(entity),
+            },
+            None => ReferenceOutcome::Ambiguous {
+                at: recipe.producer,
+            },
         },
     };
     let expected = ReferenceReport {
@@ -113,6 +118,28 @@ pub fn check_reference<'a, Id: Copy + Ord + 'a, RefId: Clone + Eq>(
     }
 }
 
+fn split_winner<Id>(
+    recipe: &ReferenceRecipe<Id>,
+    record: &ResultRecord<Id>,
+    candidates: &[EntityId],
+) -> Option<EntityId> {
+    let saved = recipe.signature.as_ref()?;
+    let mut matching = None;
+    for &candidate in candidates {
+        let recorded = record.signatures.get(&candidate)?;
+        if recorded.schema != saved.schema {
+            return None;
+        }
+        if recorded.value == saved.value {
+            if matching.is_some() {
+                return None;
+            }
+            matching = Some(candidate);
+        }
+    }
+    matching
+}
+
 fn validate_record<'a, Id: Copy + Ord + 'a>(
     record: &ResultRecord<Id>,
     lookup: impl Fn(Id) -> Option<&'a ResultRecord<Id>>,
@@ -121,6 +148,11 @@ fn validate_record<'a, Id: Copy + Ord + 'a>(
         result: record.scope,
         issue,
     };
+    for &entity in record.signatures.keys() {
+        if !record.inventory.contains_key(&entity) {
+            return Err(invalid(ProvenanceIssue::UnknownSignatureEntity { entity }));
+        }
+    }
     let mut unexplained: BTreeSet<_> = record.inventory.keys().copied().collect();
     for (role, &entity) in &record.roles {
         if !record.inventory.contains_key(&entity) {

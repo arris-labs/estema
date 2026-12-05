@@ -1,4 +1,7 @@
-use estema::reference::{ProvenanceIssue, ReferenceError, ReferenceOutcome};
+use estema::reference::{
+    ProvenanceIssue, ReferenceError, ReferenceOutcome, ReferencePath, ReferenceRecipe,
+    ReferenceReport, ResultRecord,
+};
 use estema_check::{CheckError, check_reference};
 
 // The core integration test also uses this adapter, including its retry helpers.
@@ -43,6 +46,14 @@ fn checks_the_edited_rim_against_the_records_used_for_replay() {
         trace()
     );
     assert_eq!(check(claim), Ok(()), "{}", trace());
+    assert_eq!(
+        claim.outcome,
+        ReferenceOutcome::Resolved {
+            entity: pad.scope.entity(fixture::expected::EDITED_WINNER),
+        },
+        "{}",
+        trace(),
+    );
     let mismatch = Err(CheckError::Mismatch {
         expected: Box::new(claim.clone()),
     });
@@ -107,7 +118,7 @@ fn checks_the_edited_rim_against_the_records_used_for_replay() {
 }
 
 #[test]
-fn checks_lost_blame_and_the_order_of_ambiguous_candidates() {
+fn checks_split_winners_candidate_order_and_loss_blame() {
     let mock = fixture::Mock::default();
     let (mut runtime, _) = fixture::replay_widen_comment(&mock);
     let mut evaluators = mock.evaluators();
@@ -133,6 +144,15 @@ fn checks_lost_blame_and_the_order_of_ambiguous_candidates() {
             fixture::expected::SPLIT_CANDIDATES,
             ReferenceOutcome::Ambiguous { at: 20 },
         ),
+        (
+            fixture::UNIQUE_SPLIT,
+            fixture::expected::SPLIT_CANDIDATES,
+            ReferenceOutcome::Resolved {
+                entity: fixture::reference_records(&fixture::UNIQUE_SPLIT)[1]
+                    .scope
+                    .entity(fixture::expected::SPLIT_WINNER),
+            },
+        ),
     ] {
         fixture::set_parameter(&mut runtime, 20, "height_mm", variant.height_mm);
         let report = runtime.rebuild(&mut evaluators).unwrap();
@@ -151,21 +171,110 @@ fn checks_lost_blame_and_the_order_of_ambiguous_candidates() {
         assert_eq!(claim.outcome, outcome, "{trace}");
         assert_eq!(check(claim), Ok(()), "{trace}");
 
-        let mut modified = claim.clone();
-        if candidates.is_empty() {
-            modified.outcome = ReferenceOutcome::Lost {
+        let comment = runtime
+            .resolve(fixture::COMMENT_REFERENCE, &input.recipe)
+            .unwrap();
+        assert_eq!(
+            check_reference(
+                &fixture::COMMENT_REFERENCE,
+                &input.recipe,
+                |id| runtime.current_result(id).map(|result| &result.record),
+                &comment,
+            ),
+            Ok(()),
+            "{trace}\ncomment {comment:#?}",
+        );
+
+        let mut wrong_outcome = claim.clone();
+        wrong_outcome.outcome = match outcome {
+            ReferenceOutcome::Lost { .. } => ReferenceOutcome::Lost {
                 at: 10,
                 last_matched: None,
-            };
-        } else {
-            modified.candidates.reverse();
-        }
+            },
+            ReferenceOutcome::Ambiguous { .. } => ReferenceOutcome::Resolved {
+                entity: claim.producer.entity(fixture::expected::SPLIT_WINNER),
+            },
+            ReferenceOutcome::Resolved { .. } => ReferenceOutcome::Resolved {
+                entity: claim
+                    .producer
+                    .entity(fixture::expected::SPLIT_CANDIDATES[0]),
+            },
+        };
+        let mismatch = Err(CheckError::Mismatch {
+            expected: Box::new(claim.clone()),
+        });
         assert_eq!(
-            check(&modified),
-            Err(CheckError::Mismatch {
-                expected: Box::new(claim.clone()),
-            }),
-            "{trace}\nmodified claim {modified:#?}",
+            check(&wrong_outcome),
+            mismatch,
+            "{trace}\nmodified claim {wrong_outcome:#?}",
+        );
+        if candidates.len() > 1 {
+            let mut wrong_order = claim.clone();
+            wrong_order.candidates.reverse();
+            assert_eq!(
+                check(&wrong_order),
+                mismatch,
+                "{trace}\nmodified claim {wrong_order:#?}",
+            );
+        }
+    }
+}
+
+#[test]
+fn requires_complete_comparable_evidence_with_one_match_for_a_split() {
+    let graph = fixture::authored_graph();
+    let recipe = &graph[2].references["rim"].recipe;
+    let ReferencePath::GeneratedFromRole { source } = &recipe.path;
+    let records = fixture::reference_records(&fixture::UNIQUE_SPLIT);
+    let claim = ReferenceReport {
+        reference: fixture::COMMENT_REFERENCE,
+        producer: records[1].scope,
+        source: source.clone(),
+        candidates: fixture::expected::SPLIT_CANDIDATES.to_vec(),
+        outcome: ReferenceOutcome::Ambiguous { at: 20 },
+    };
+    let check = |recipe: &ReferenceRecipe<u64>, records: &[ResultRecord<u64>]| {
+        check_reference(
+            &fixture::COMMENT_REFERENCE,
+            recipe,
+            |id| fixture::find_result(records, id),
+            &claim,
+        )
+    };
+
+    let mut unsigned_recipe = recipe.clone();
+    unsigned_recipe.signature = None;
+    assert_eq!(check(&unsigned_recipe, &records), Ok(()));
+
+    let [first, second] = fixture::expected::SPLIT_CANDIDATES else {
+        panic!("expected a two-way split");
+    };
+    let mut missing = records.clone();
+    missing[1].signatures.remove(first);
+    assert_eq!(check(recipe, &missing), Ok(()));
+
+    let mut incompatible = records.clone();
+    incompatible[1].signatures.get_mut(first).unwrap().schema = "different schema".into();
+    assert_eq!(check(recipe, &incompatible), Ok(()));
+
+    let mut no_match = records.clone();
+    no_match[1].signatures.get_mut(second).unwrap().value = 1;
+    assert_eq!(check(recipe, &no_match), Ok(()));
+
+    for (index, record) in records.iter().enumerate() {
+        let mut invalid = records.clone();
+        let entity = 999;
+        invalid[index]
+            .signatures
+            .insert(entity, recipe.signature.clone().unwrap());
+        assert_eq!(
+            check(recipe, &invalid),
+            Err(CheckError::InvalidRecords(
+                ReferenceError::InconsistentProvenance {
+                    result: record.scope,
+                    issue: ProvenanceIssue::UnknownSignatureEntity { entity },
+                },
+            )),
         );
     }
 }

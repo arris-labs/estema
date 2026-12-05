@@ -38,7 +38,7 @@ the recorded integers according to ADR 0002.
   deleted heads. Exercise the outcomes and call counts below through
   `Runtime::resolve` and rebuild. Check with
   `cargo test --locked -p estema --test first_referenced_fillet`.
-- [ ] Step 3 **[2]** — Extend independent reconstruction and record
+- [x] Step 3 **[2]** — Extend independent reconstruction and record
   validation in `estema-check`. Accept the fixture claims and reject the
   corruptions below without calling the production resolver. Record the
   new Rust behavior and struct-literal migration in the Unreleased

@@ -4,6 +4,12 @@
 
 - Capture a historical generated entity as a persistent Rust reference recipe
   and replay it against current results with scoped reference diagnostics.
+- Resolve split references in Rust when every surviving candidate has a signature
+  in the saved schema and exactly one has the saved value. The report keeps
+  all candidates in provenance order. Older recipe JSON still loads. For Rust
+  struct literals without signature data, add `signatures: Default::default()`
+  to `EvaluationOutput` and `ResultRecord` and `signature: None` to
+  `ReferenceRecipe`.
 - Rebuild a fixed Rust feature graph with keyed evaluators, cached results,
   parameter edits and named inputs resolved from reference recipes.
 - Report failed and blocked features alongside successful rebuilds. Read
@@ -11,7 +17,8 @@
   `Runtime::stale_result`. An interrupted rebuild preserves the committed
   snapshot and leaves the pending changes ready to retry.
 - Verify Rust reference replay claims independently with the workspace's
-  `estema-check` crate, including candidate order and loss or ambiguity blame.
+  `estema-check` crate, including signature-based winners, candidate order and
+  loss or ambiguity blame.
 
 ## 0.1.0
 
