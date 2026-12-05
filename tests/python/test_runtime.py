@@ -644,6 +644,29 @@ def test_runtime_parameters_are_json_values_and_copied():
     assert runtime.dirty == [] and runtime.feature(10).parameters == original
 
 
+def test_runtime_parameter_signed_zero_edit_rebuilds_and_persists():
+    runtime = Runtime([Feature(10, "test", {"values": [0.0]})])
+
+    def callback(id, authored, inputs, upstream):
+        return EvaluationSuccess(authored["values"][0].hex())
+
+    evaluators = {"test": callback}
+    assert runtime.rebuild(evaluators).order == [10]
+    assert runtime.current_result(10).output == 0.0.hex()
+
+    runtime.set_parameters(10, {"values": [-0.0]})
+    assert runtime.dirty == [10]
+    assert runtime.current_result(10).output == 0.0.hex()
+    assert runtime.rebuild(evaluators).order == [10]
+    assert runtime.current_result(10).output == (-0.0).hex()
+
+    runtime.set_parameters(10, {"values": [-0.0]})
+    assert runtime.rebuild(evaluators).order == []
+    fresh = Runtime.load(runtime.save())
+    assert fresh.rebuild(evaluators).order == [10]
+    assert fresh.current_result(10).output == (-0.0).hex()
+
+
 @pytest.mark.parametrize("invalid", [-1, 2**64])
 def test_runtime_replay_rejects_ids_outside_u64(built, invalid):
     runtime, _ = built

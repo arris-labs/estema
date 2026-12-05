@@ -7,9 +7,8 @@ use pyo3::exceptions::{PyRuntimeError, PyTypeError, PyValueError};
 use pyo3::gc::PyVisit;
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyMapping, PyMappingMethods};
-use serde_json::Value;
 
-use super::parameters;
+use super::parameters::Parameters;
 use super::records::{
     EntityRef, Generated, NamedReference, ReferenceProblem, ReferenceRecipe, ReferenceReport,
     ResultRecord, Signature, reference_error,
@@ -36,8 +35,8 @@ create_exception!(
     "An invalid or unsupported authored graph JSON record."
 );
 
-type CoreFeature = core::Feature<u64, Value, String>;
-type CoreRuntime = core::Runtime<u64, Value, String, Py<PyAny>>;
+type CoreFeature = core::Feature<u64, Parameters, String>;
+type CoreRuntime = core::Runtime<u64, Parameters, String, Py<PyAny>>;
 
 fn edit_error(error: core::EditError<u64>) -> PyErr {
     match error {
@@ -79,7 +78,7 @@ impl Feature {
         Ok(Self(core::Feature {
             id,
             evaluator,
-            parameters: parameters::from_python(parameters)?,
+            parameters: Parameters::from_python(parameters)?,
             dependencies: dependencies.unwrap_or_default(),
             references: references
                 .unwrap_or_default()
@@ -101,7 +100,7 @@ impl Feature {
 
     #[getter]
     fn parameters(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
-        parameters::to_python(py, &self.0.parameters)
+        self.0.parameters.to_python(py)
     }
 
     #[getter]
@@ -456,7 +455,7 @@ impl Runtime {
     }
 
     fn set_parameters(&mut self, id: u64, parameters: &Bound<'_, PyAny>) -> PyResult<()> {
-        let parameters = parameters::from_python(parameters)?;
+        let parameters = Parameters::from_python(parameters)?;
         self.core_mut()?
             .set_parameters(id, parameters)
             .map_err(graph_error)
@@ -489,7 +488,7 @@ impl Runtime {
         // A Python exception uses the core's interruption path, which drops all
         // staged results. Keep the exception to return it unchanged to Python.
         let exception = Cell::new(None);
-        let mut dispatch = core::Evaluators::<u64, Value, Py<PyAny>, EvaluationFailed>::new();
+        let mut dispatch = core::Evaluators::<u64, Parameters, Py<PyAny>, EvaluationFailed>::new();
         for row in evaluators.items()?.iter() {
             let (key, evaluator) = row.extract::<(String, Bound<'_, PyAny>)>()?;
             let exception = &exception;
@@ -535,7 +534,7 @@ type EvaluationResult =
 fn evaluate(
     py: Python<'_>,
     evaluator: &Bound<'_, PyAny>,
-    evaluation: core::Evaluation<'_, u64, Value, Py<PyAny>>,
+    evaluation: core::Evaluation<'_, u64, Parameters, Py<PyAny>>,
 ) -> PyResult<EvaluationResult> {
     let inputs: BTreeMap<_, EntityRef> = evaluation
         .inputs
@@ -549,7 +548,7 @@ fn evaluate(
         .collect();
     let returned = evaluator.call1((
         evaluation.feature,
-        parameters::to_python(py, evaluation.parameters)?,
+        evaluation.parameters.to_python(py)?,
         inputs,
         upstream,
     ))?;

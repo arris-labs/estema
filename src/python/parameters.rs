@@ -1,14 +1,57 @@
 use pyo3::exceptions::{PyOverflowError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyBool, PyDict, PyFloat, PyInt, PyList, PyString};
+use serde::{Deserialize, Serialize};
 use serde_json::{Number, Value};
 
 // Bound recursion for both deeply nested input and cyclic Python containers.
 // Leave space for the v1 graph envelope in serde_json's default depth limit.
 const MAX_PARAMETER_DEPTH: usize = 120;
 
-pub(super) fn from_python(value: &Bound<'_, PyAny>) -> PyResult<Value> {
-    decode(value, 0)
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(transparent)]
+pub(super) struct Parameters(Value);
+
+impl Parameters {
+    pub(super) fn from_python(value: &Bound<'_, PyAny>) -> PyResult<Self> {
+        decode(value, 0).map(Self)
+    }
+
+    pub(super) fn to_python(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        encode(py, &self.0)
+    }
+}
+
+impl PartialEq for Parameters {
+    fn eq(&self, other: &Self) -> bool {
+        same_value(&self.0, &other.0)
+    }
+}
+
+impl Eq for Parameters {}
+
+fn same_value(left: &Value, right: &Value) -> bool {
+    match (left, right) {
+        // JSON preserves the sign of a floating-point zero, which a Python
+        // callback can observe. Keep it significant in nested values too.
+        (Value::Number(left), Value::Number(right)) if left.is_f64() && right.is_f64() => {
+            left.as_f64().map(f64::to_bits) == right.as_f64().map(f64::to_bits)
+        }
+        (Value::Array(left), Value::Array(right)) => {
+            left.len() == right.len()
+                && left
+                    .iter()
+                    .zip(right)
+                    .all(|(left, right)| same_value(left, right))
+        }
+        (Value::Object(left), Value::Object(right)) => {
+            left.len() == right.len()
+                && left.iter().all(|(key, value)| {
+                    right.get(key).is_some_and(|other| same_value(value, other))
+                })
+        }
+        _ => left == right,
+    }
 }
 
 fn decode(value: &Bound<'_, PyAny>, depth: usize) -> PyResult<Value> {
@@ -61,7 +104,7 @@ fn decode(value: &Bound<'_, PyAny>, depth: usize) -> PyResult<Value> {
     ))
 }
 
-pub(super) fn to_python(py: Python<'_>, value: &Value) -> PyResult<Py<PyAny>> {
+fn encode(py: Python<'_>, value: &Value) -> PyResult<Py<PyAny>> {
     use pyo3::IntoPyObjectExt;
 
     match value {
@@ -80,14 +123,14 @@ pub(super) fn to_python(py: Python<'_>, value: &Value) -> PyResult<Py<PyAny>> {
         Value::Array(values) => {
             let list = PyList::empty(py);
             for value in values {
-                list.append(to_python(py, value)?)?;
+                list.append(encode(py, value)?)?;
             }
             Ok(list.into_any().unbind())
         }
         Value::Object(values) => {
             let dict = PyDict::new(py);
             for (key, value) in values {
-                dict.set_item(key, to_python(py, value)?)?;
+                dict.set_item(key, encode(py, value)?)?;
             }
             Ok(dict.into_any().unbind())
         }
