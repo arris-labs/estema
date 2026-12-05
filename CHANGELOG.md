@@ -33,6 +33,11 @@
   feature preserves current cached results when activation stays the same.
   Rust code that matches `EditError` exhaustively must handle
   `EditError::PositionOutOfBounds`.
+- Remove an unused feature with `Runtime::remove_feature`. Saving includes
+  the pending removal, and the next committed rebuild drops its cached
+  result without evaluating other features solely because of the removal.
+  Rust code that matches `EditError` exhaustively must handle
+  `EditError::RollbackMarker`. Move the marker before removing its feature.
 - Stage feature suppression with `Runtime::set_suppressed` and read the authored
   flag with `Runtime::is_suppressed`. Rebuild commits retain inactive outputs for
   display through `Runtime::stale_result`. Rust code that matches

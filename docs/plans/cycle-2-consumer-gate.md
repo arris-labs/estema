@@ -118,7 +118,7 @@ and new recipe encoding for particular pieces of a split.
   in the final order and keeps the rollback marker attached to its feature.
   The structural fixture uses the recorded edits after a first rebuild so
   it can check committed revisions before reference replacement is available.
-- [ ] Step 4 **[3]** — Add removal of unused feature 95 to Rust. Save the
+- [x] Step 4 **[3]** — Add removal of unused feature 95 to Rust. Save the
   pending removal, then commit it with zero dispatches, removing the feature
   from committed result lookup and reports while keeping other results
   current. Exercise interrupted commit with an independent pending edit,
@@ -127,6 +127,9 @@ and new recipe encoding for particular pieces of a split.
   or recipe-implied dependent. Check that the candidate graph errors name the
   relevant IDs and preserve authored and committed state. Run
   `cargo test --locked --test consumer_gate`.
+  The focused replay, all-feature Clippy for that target, and all-feature
+  workspace tests passed. A removal-only commit keeps the result revision.
+  Reinserting the same ID before commit starts a new result history for it.
 - [ ] Step 5 **[3]** — Add Rust named-reference replacement and finish the
   structural and activation replay. Capture copy 1 at the current revision
   and replace the datum's existing input recipe. Preserve its reference

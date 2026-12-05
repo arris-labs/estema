@@ -48,6 +48,9 @@ fn edit_error(error: core::EditError<u64>) -> PyErr {
             feature,
             dependency,
         } => EditError::new_err(("order_violation", feature, dependency)),
+        core::EditError::RollbackMarker { feature } => {
+            EditError::new_err(("rollback_marker", feature))
+        }
     }
 }
 

@@ -118,6 +118,10 @@ pub enum EditError<Id> {
         feature: Id,
         dependency: Id,
     },
+    /// Move the rollback marker before removing the feature it selects.
+    RollbackMarker {
+        feature: Id,
+    },
 }
 
 /// A decoded authored graph that the runtime cannot load.
@@ -207,6 +211,7 @@ pub struct Runtime<Id, Parameters, RefId, Output> {
     rollback_marker: Option<Id>,
     suppressed: BTreeSet<Id>,
     committed_inactive: BTreeMap<Id, Inactive>,
+    pending_removals: BTreeSet<Id>,
     dirty: BTreeSet<Id>,
     revision: ResultRevision,
     results: BTreeMap<Id, CachedResult<Id, Output>>,
@@ -310,6 +315,7 @@ impl<Id: Copy + Ord, Parameters, RefId, Output> Runtime<Id, Parameters, RefId, O
             rollback_marker: None,
             suppressed: BTreeSet::new(),
             committed_inactive: BTreeMap::new(),
+            pending_removals: BTreeSet::new(),
             revision: 0,
             results: BTreeMap::new(),
             unavailable: BTreeSet::new(),
@@ -468,6 +474,33 @@ impl<Id: Copy + Ord, Parameters, RefId, Output> Runtime<Id, Parameters, RefId, O
         Ok(())
     }
 
+    /// Remove an unused feature from authored history.
+    /// Explicit dependencies and named reference recipes must remain valid,
+    /// and the rollback marker must select another feature or the head.
+    /// The prior result remains visible until a rebuild commits the removal.
+    pub fn remove_feature(&mut self, id: Id) -> Result<(), EditError<Id>> {
+        if !self.features.contains_key(&id) {
+            return Err(EditError::Graph(GraphError::UnknownChange(id)));
+        }
+        if self.rollback_marker == Some(id) {
+            return Err(EditError::RollbackMarker { feature: id });
+        }
+        let candidate: Vec<_> = self
+            .authored_order
+            .iter()
+            .filter(|&&feature| feature != id)
+            .map(|feature| &self.features[feature])
+            .collect();
+        Self::validate_ordered(&candidate)?;
+
+        self.features.remove(&id);
+        self.authored_order.retain(|&feature| feature != id);
+        self.suppressed.remove(&id);
+        self.dirty.remove(&id);
+        self.pending_removals.insert(id);
+        Ok(())
+    }
+
     /// Replace a feature's parameters and mark it for evaluation if they changed.
     pub fn set_parameters(&mut self, id: Id, parameters: Parameters) -> Result<(), GraphError<Id>>
     where
@@ -535,7 +568,7 @@ impl<Id: Copy + Ord, Parameters, RefId, Output> Runtime<Id, Parameters, RefId, O
         Ok(())
     }
 
-    /// Apply pending activation changes and run affected active features.
+    /// Apply pending removals and activation changes, and run affected active features.
     /// Successful results share a new revision. Active failed or blocked features
     /// stay dirty. Interruption preserves the committed snapshot and pending changes.
     pub fn rebuild<Failure>(
@@ -561,6 +594,7 @@ impl<Id: Copy + Ord, Parameters, RefId, Output> Runtime<Id, Parameters, RefId, O
         let activation_changes = inactive
             .keys()
             .chain(self.committed_inactive.keys())
+            .filter(|id| self.features.contains_key(id))
             .filter(|&id| inactive.get(id) != self.committed_inactive.get(id));
         let roots: BTreeSet<_> = self
             .dirty
@@ -584,6 +618,7 @@ impl<Id: Copy + Ord, Parameters, RefId, Output> Runtime<Id, Parameters, RefId, O
         let mut statuses: BTreeMap<_, _> = self
             .results
             .iter()
+            .filter(|(id, _)| !self.pending_removals.contains(id))
             .filter(|(id, _)| !dirty.contains(id) && !self.unavailable.contains(id))
             .map(|(&id, result)| {
                 (
@@ -594,11 +629,15 @@ impl<Id: Copy + Ord, Parameters, RefId, Output> Runtime<Id, Parameters, RefId, O
                 )
             })
             .collect();
-        for (&id, state) in &inactive {
-            let stale_revision = self
-                .results
+        // A reinserted ID starts without a result from the removed feature.
+        let stale_revision = |id| {
+            self.results
                 .get(&id)
-                .map(|result| result.record.scope.revision);
+                .filter(|_| !self.pending_removals.contains(&id))
+                .map(|result| result.record.scope.revision)
+        };
+        for (&id, state) in &inactive {
+            let stale_revision = stale_revision(id);
             let status = match state {
                 Inactive::Suppressed => FeatureStatus::Suppressed { stale_revision },
                 Inactive::BeyondRollback => FeatureStatus::BeyondRollback { stale_revision },
@@ -611,13 +650,13 @@ impl<Id: Copy + Ord, Parameters, RefId, Output> Runtime<Id, Parameters, RefId, O
             references: BTreeMap::new(),
             statuses,
         };
-        if order.is_empty() {
-            return Ok(report);
-        }
-        let revision = self
-            .revision
-            .checked_add(1)
-            .ok_or(RebuildError::RevisionExhausted)?;
+        let revision = if order.is_empty() {
+            self.revision
+        } else {
+            self.revision
+                .checked_add(1)
+                .ok_or(RebuildError::RevisionExhausted)?
+        };
         let mut staged = BTreeMap::<Id, CachedResult<Id, Output>>::new();
         'feature: for id in order {
             if inactive.contains_key(&id) {
@@ -627,10 +666,7 @@ impl<Id: Copy + Ord, Parameters, RefId, Output> Runtime<Id, Parameters, RefId, O
                 .features
                 .get(&id)
                 .ok_or(RebuildError::Graph(GraphError::UnknownChange(id)))?;
-            let stale_revision = self
-                .results
-                .get(&id)
-                .map(|result| result.record.scope.revision);
+            let stale_revision = stale_revision(id);
             let lookup = |producer| {
                 if report.dirty.contains(&producer) {
                     staged.get(&producer)
@@ -775,6 +811,9 @@ impl<Id: Copy + Ord, Parameters, RefId, Output> Runtime<Id, Parameters, RefId, O
             .collect();
         self.unavailable = self.dirty.iter().chain(inactive.keys()).copied().collect();
         self.committed_inactive = inactive;
+        for id in std::mem::take(&mut self.pending_removals) {
+            self.results.remove(&id);
+        }
         self.results.extend(staged);
         self.revision = revision;
         Ok(report)
