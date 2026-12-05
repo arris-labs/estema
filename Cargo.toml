@@ -8,6 +8,9 @@ license = "MIT OR Apache-2.0"
 readme = "README.md"
 include = ["src/", "README.md", "LICENSE-*", "pyproject.toml"]
 
+[workspace]
+members = ["crates/estema-check"]
+
 [lib]
 crate-type = ["rlib", "cdylib"]
 

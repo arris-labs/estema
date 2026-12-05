@@ -18,6 +18,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "estema-check"
+version = "0.1.0"
+dependencies = [
+ "estema",
+ "serde_json",
+]
+
+[[package]]
 name = "heck"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

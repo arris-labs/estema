@@ -119,7 +119,7 @@ consumer owns the comment and the role-to-parameter mapping.
   reference map under the consuming feature and input name. An interrupted
   run returns the interrupting feature ID and preserves the previous
   revision, result availability and pending edits.
-- [ ] Step 5 **[3]** — Add the independent `estema-check` crate, update
+- [x] Step 5 **[3]** — Add the independent `estema-check` crate, update
   the root workspace manifest and lockfile, and test against the same
   fixture. Feed the checker a trace from the public Rust replay, with
   the recipe, revision-scoped inventory, ordered origins, claimed
@@ -129,6 +129,11 @@ consumer owns the comment and the role-to-parameter mapping.
   same-kind edge outside the lineage and require a mismatch for the
   claimed reference. Check `cargo test --locked -p estema-check` and
   `cargo test --locked --workspace`.
+  The checker takes the caller's reference ID, recipe and a lookup of the
+  records available during replay. It validates the provenance endpoints,
+  derives the full claim and returns the expected report on a mismatch.
+  The checker tests and the Estema integration test run the same historical
+  pick replay with a test-only adapter.
 
 ## Acceptance
 

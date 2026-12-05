@@ -2,7 +2,8 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 
 use estema::reference::{
-    EntityId, Generated, ReferencePath, ReferenceRecipe, ResultRecord, ResultScope, RoleRef,
+    EntityId, Generated, ReferenceOutcome, ReferencePath, ReferenceRecipe, ResultRecord,
+    ResultScope, RoleRef, capture_reference,
 };
 use estema::runtime::{self, Evaluation, EvaluationError, EvaluationOutput};
 
@@ -315,6 +316,110 @@ impl Mock {
             generated: Vec::new(),
         })
     }
+}
+
+pub const COMMENT_REFERENCE: &str = "widen pad comment";
+
+pub fn find_result(records: &[ResultRecord<u64>], producer: u64) -> Option<&ResultRecord<u64>> {
+    records
+        .iter()
+        .find(|record| record.scope.producer == producer)
+}
+
+pub fn set_parameter(runtime: &mut Runtime, feature: u64, key: &str, value: u32) {
+    let mut parameters = runtime.feature(feature).unwrap().parameters.clone();
+    *parameters.get_mut(key).unwrap() = value;
+    runtime.set_parameters(feature, parameters).unwrap();
+}
+
+fn apply_widen_comment(runtime: &mut Runtime, recipe: &ReferenceRecipe<u64>) {
+    let claim = runtime.resolve(COMMENT_REFERENCE, recipe).unwrap();
+    assert_eq!(claim.reference, COMMENT_REFERENCE);
+    assert_eq!(
+        claim.outcome,
+        ReferenceOutcome::Resolved {
+            entity: runtime
+                .current_result(20)
+                .unwrap()
+                .record
+                .scope
+                .entity(expected::HEAD_WINNER),
+        }
+    );
+    // The consumer interprets the sketch role and the comment text.
+    let RoleRef { feature, role } = claim.source;
+    assert_eq!((feature, role.as_str()), (10, SKETCH_CIRCLE));
+    let key = "diameter_mm";
+    let diameter = runtime.feature(feature).unwrap().parameters[key];
+    set_parameter(runtime, feature, key, diameter + 2);
+}
+
+/// Replay the retained pick and its comment through the 12 mm rebuild.
+pub fn replay_widen_comment(
+    mock: &Mock,
+) -> (Runtime, runtime::RebuildReport<u64, &'static str, Failure>) {
+    let mut graph = authored_graph();
+    graph[1]
+        .parameters
+        .insert("height_mm".into(), HISTORICAL.height_mm);
+    graph.rotate_left(2);
+    graph
+        .iter_mut()
+        .for_each(|feature| feature.dependencies.extend_from_within(..));
+    let mut runtime = Runtime::new(graph).unwrap();
+    let mut evaluators = mock.evaluators();
+    runtime.rebuild(&mut evaluators).unwrap();
+    assert_eq!(mock.take_calls(), expected::FIRST_BUILD_CALLS);
+    let retained = [10, 20].map(|id| runtime.current_result(id).unwrap().record.clone());
+    assert_eq!(retained, reference_records(&HISTORICAL));
+
+    set_parameter(&mut runtime, 20, "height_mm", HEAD.height_mm);
+    runtime.rebuild(&mut evaluators).unwrap();
+    assert_eq!(mock.take_calls(), expected::PAD_HEIGHT_CALLS);
+    assert_eq!(
+        [10, 20].map(|id| runtime.current_result(id).unwrap().record.clone()),
+        reference_records(&HEAD)
+    );
+    assert!(runtime.dirty().is_empty());
+    let head_state = (
+        runtime.revision(),
+        runtime.rollback_marker(),
+        runtime.dirty().clone(),
+    );
+    let independent = runtime.current_result(40).unwrap().clone();
+
+    let pick = retained[1].scope.entity(expected::HISTORICAL_PICK);
+    let recipe = capture_reference(pick, |producer| find_result(&retained, producer)).unwrap();
+    let serialized = serde_json::to_string(&recipe).unwrap();
+    drop(retained);
+    let restored = serde_json::from_str(&serialized).unwrap();
+    assert_eq!(recipe, restored);
+    assert_eq!(
+        head_state,
+        (
+            runtime.revision(),
+            runtime.rollback_marker(),
+            runtime.dirty().clone()
+        )
+    );
+    assert_eq!(mock.take_calls(), expected::NO_OP_CALLS);
+
+    apply_widen_comment(&mut runtime, &restored);
+    assert_eq!(runtime.feature(10).unwrap().parameters["diameter_mm"], 12);
+    assert_eq!(
+        runtime.feature(30).unwrap().references["rim"].recipe,
+        restored
+    );
+    let rebuilt = runtime.rebuild(&mut evaluators).unwrap();
+    assert_eq!(rebuilt.order, expected::DIAMETER_CALLS, "{rebuilt:#?}");
+    assert_eq!(rebuilt.dirty, [10, 20, 30].into(), "{rebuilt:#?}");
+    assert_eq!(mock.take_calls(), expected::DIAMETER_CALLS, "{rebuilt:#?}");
+    assert_eq!(
+        [10, 20].map(|id| runtime.current_result(id).unwrap().record.clone()),
+        reference_records(&EDITED)
+    );
+    assert_eq!(runtime.current_result(40).unwrap(), &independent);
+    (runtime, rebuilt)
 }
 
 pub mod expected {
