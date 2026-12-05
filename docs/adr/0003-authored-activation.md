@@ -42,9 +42,13 @@ and revision and keeps authored changes pending for retry.
 
 `Runtime::set_suppressed` stages the flag and reports an unknown feature
 with `GraphError::UnknownChange`. `Runtime::is_suppressed` returns the
-authored flag for a known feature. Rebuilds add activation changes from
-the committed snapshot to the roots reported by `Runtime::dirty`. A flag
-restored to its committed value before rebuilding adds no activation root.
+authored flag for a known feature. `Runtime::set_rollback_marker` stages the
+marker and reports an unknown marker with the same error.
+`Runtime::rollback_marker` returns the authored marker. Rebuilds add changes
+in effective activation since the committed snapshot to the roots reported
+by `Runtime::dirty`. An unchanged inactive feature is only affected if it
+already has a dirty root. Changing its suppression flag in the suffix
+leaves its effective activation unchanged until it returns to the prefix.
 
 ## Worked fixture
 

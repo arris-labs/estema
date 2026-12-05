@@ -424,6 +424,203 @@ fn activation_suppression_commits_without_dispatch() {
 }
 
 #[test]
+fn activation_rollback_moves_across_the_pad_in_authored_order() {
+    let mut graph = fixture::authored_graph();
+    graph.rotate_right(1);
+    let recipe = graph[3].references["rim"].recipe.clone();
+    let mut runtime = fixture::Runtime::new_ordered(graph).unwrap();
+    let mock = fixture::Mock::default();
+    let mut evaluators = mock.evaluators();
+    assert_eq!(runtime.authored_order(), [40, 10, 20, 30]);
+    assert_eq!(runtime.rollback_marker(), None);
+    runtime.rebuild(&mut evaluators).unwrap();
+    assert_eq!(mock.take_calls(), fixture::expected::FIRST_BUILD_CALLS);
+    let [sketch, pad, fillet, independent] =
+        [10, 20, 30, 40].map(|id| runtime.current_result(id).unwrap().clone());
+    let revision = runtime.revision();
+
+    runtime.set_rollback_marker(Some(10)).unwrap();
+    assert_eq!(runtime.rollback_marker(), Some(10));
+    assert_eq!(runtime.revision(), revision);
+    assert_eq!(runtime.current_result(20), Some(&pad));
+    assert_eq!(runtime.current_result(30), Some(&fillet));
+    let at_sketch = runtime.rebuild(&mut evaluators).unwrap();
+    assert_eq!(at_sketch.dirty, [20, 30].into());
+    assert!(at_sketch.order.is_empty());
+    assert!(mock.take_calls().is_empty());
+    assert_eq!(runtime.revision(), revision + 1);
+    assert_eq!(runtime.current_result(10), Some(&sketch));
+    assert_eq!(runtime.current_result(40), Some(&independent));
+    for (id, result) in [(20, &pad), (30, &fillet)] {
+        assert_eq!(
+            at_sketch.statuses[&id],
+            FeatureStatus::BeyondRollback {
+                stale_revision: Some(result.record.scope.revision),
+            }
+        );
+        assert_eq!(runtime.current_result(id), None);
+        assert_eq!(runtime.stale_result(id), Some(result));
+    }
+    assert_eq!(
+        runtime.resolve(fixture::FILLET_REFERENCE, &recipe),
+        Err(ReferenceError::MissingResult { producer: 20 })
+    );
+
+    runtime.set_rollback_marker(Some(10)).unwrap();
+    let no_op = runtime.rebuild(&mut evaluators).unwrap();
+    assert!(no_op.dirty.is_empty());
+    assert!(no_op.order.is_empty());
+    assert!(mock.take_calls().is_empty());
+    assert_eq!(no_op.statuses, at_sketch.statuses);
+    assert_eq!(runtime.revision(), revision + 1);
+
+    runtime.set_rollback_marker(Some(20)).unwrap();
+    let at_pad = runtime.rebuild(&mut evaluators).unwrap();
+    assert_eq!(at_pad.dirty, [20].into());
+    assert_eq!(at_pad.order, [20]);
+    assert_eq!(mock.take_calls(), [20]);
+    let pad_scope = runtime.current_result(20).unwrap().record.scope;
+    assert_ne!(pad_scope, pad.record.scope);
+    assert_eq!(runtime.stale_result(20), None);
+    assert_eq!(runtime.stale_result(30), Some(&fillet));
+    assert_eq!(at_pad.statuses[&30], at_sketch.statuses[&30]);
+
+    runtime.set_rollback_marker(None).unwrap();
+    let at_head = runtime.rebuild(&mut evaluators).unwrap();
+    assert_eq!(runtime.rollback_marker(), None);
+    assert_eq!(at_head.dirty, [30].into());
+    assert_eq!(at_head.order, [30]);
+    assert_eq!(mock.take_calls(), [30]);
+    assert_eq!(runtime.current_result(10), Some(&sketch));
+    assert_eq!(runtime.current_result(40), Some(&independent));
+    assert_eq!(runtime.current_result(20).unwrap().record.scope, pad_scope);
+    let claim = &at_head.references[&30]["rim"];
+    assert_eq!(claim.producer, pad_scope);
+    assert_eq!(
+        claim.outcome,
+        ReferenceOutcome::Resolved {
+            entity: pad_scope.entity(fixture::expected::HEAD_WINNER),
+        }
+    );
+    assert_eq!(runtime.stale_result(30), None);
+}
+
+#[test]
+fn activation_rollback_keeps_suppression_when_the_pad_returns_to_the_prefix() {
+    let mut graph = fixture::authored_graph();
+    graph.rotate_right(1);
+    let mut runtime = fixture::Runtime::new_ordered(graph).unwrap();
+    let mock = fixture::Mock::default();
+    let mut evaluators = mock.evaluators();
+    runtime.rebuild(&mut evaluators).unwrap();
+    assert_eq!(mock.take_calls(), fixture::expected::FIRST_BUILD_CALLS);
+    let [pad, fillet] = [20, 30].map(|id| runtime.current_result(id).unwrap().clone());
+    runtime.set_rollback_marker(Some(10)).unwrap();
+    let suffix = runtime.rebuild(&mut evaluators).unwrap();
+    assert!(mock.take_calls().is_empty());
+
+    runtime.set_suppressed(20, true).unwrap();
+    assert_eq!(runtime.is_suppressed(20), Some(true));
+    let still_suffix = runtime.rebuild(&mut evaluators).unwrap();
+    assert!(still_suffix.dirty.is_empty());
+    assert!(still_suffix.order.is_empty());
+    assert!(mock.take_calls().is_empty());
+    assert_eq!(still_suffix.statuses, suffix.statuses);
+
+    runtime.set_rollback_marker(None).unwrap();
+    let at_head = runtime.rebuild(&mut evaluators).unwrap();
+    assert_eq!(at_head.dirty, [20, 30].into());
+    assert!(at_head.order.is_empty());
+    assert!(mock.take_calls().is_empty());
+    assert_eq!(
+        at_head.statuses[&20],
+        FeatureStatus::Suppressed {
+            stale_revision: Some(pad.record.scope.revision),
+        }
+    );
+    assert_eq!(
+        at_head.statuses[&30],
+        FeatureStatus::Blocked {
+            stale_revision: Some(fillet.record.scope.revision),
+            reason: BlockReason::Upstream { features: vec![20] },
+        }
+    );
+    assert_eq!(runtime.current_result(20), None);
+    assert_eq!(runtime.current_result(30), None);
+    assert_eq!(runtime.stale_result(20), Some(&pad));
+    assert_eq!(runtime.stale_result(30), Some(&fillet));
+
+    runtime.set_suppressed(20, false).unwrap();
+    let restored = runtime.rebuild(&mut evaluators).unwrap();
+    assert_eq!(restored.dirty, [20, 30].into());
+    assert_eq!(restored.order, [20, 30]);
+    assert_eq!(mock.take_calls(), [20, 30]);
+    assert!(runtime.current_result(20).is_some());
+    assert!(runtime.current_result(30).is_some());
+}
+
+#[test]
+fn activation_rollback_rejects_invalid_edits_in_the_inactive_suffix() {
+    let mut graph = fixture::authored_graph();
+    graph.rotate_right(1);
+    let mut runtime = fixture::Runtime::new_ordered(graph).unwrap();
+    let mock = fixture::Mock::default();
+    let mut evaluators = mock.evaluators();
+    runtime.rebuild(&mut evaluators).unwrap();
+    assert_eq!(mock.take_calls(), fixture::expected::FIRST_BUILD_CALLS);
+    runtime.set_rollback_marker(Some(10)).unwrap();
+    runtime.rebuild(&mut evaluators).unwrap();
+    assert!(mock.take_calls().is_empty());
+    set_parameter(&mut runtime, 40, "size_mm", 6);
+
+    let revision = runtime.revision();
+    let authored_order = runtime.authored_order().to_vec();
+    let snapshot = [10, 20, 30, 40].map(|id| {
+        (
+            runtime.feature(id).unwrap().clone(),
+            runtime.is_suppressed(id),
+            runtime.current_result(id).cloned(),
+            runtime.stale_result(id).cloned(),
+        )
+    });
+    assert_eq!(
+        runtime.set_dependencies(20, vec![10, 30]),
+        Err(EditError::Graph(GraphError::Cycle {
+            blocked: vec![20, 30],
+        }))
+    );
+    assert_eq!(
+        runtime.set_rollback_marker(Some(99)),
+        Err(GraphError::UnknownChange(99))
+    );
+    assert_eq!(
+        runtime.set_suppressed(99, true),
+        Err(GraphError::UnknownChange(99))
+    );
+    assert!(mock.take_calls().is_empty());
+    assert_eq!(runtime.authored_order(), authored_order);
+    assert_eq!(runtime.rollback_marker(), Some(10));
+    assert_eq!(runtime.revision(), revision);
+    assert_eq!(runtime.dirty(), &[40].into());
+    assert_eq!(runtime.is_suppressed(99), None);
+    for (feature, suppressed, current, stale) in &snapshot {
+        assert_eq!(runtime.feature(feature.id), Some(feature));
+        assert_eq!(runtime.is_suppressed(feature.id), *suppressed);
+        assert_eq!(runtime.current_result(feature.id), current.as_ref());
+        assert_eq!(runtime.stale_result(feature.id), stale.as_ref());
+    }
+
+    let independent_edit = runtime.rebuild(&mut evaluators).unwrap();
+    assert_eq!(independent_edit.dirty, [40].into());
+    assert_eq!(independent_edit.order, [40]);
+    assert_eq!(mock.take_calls(), [40]);
+    assert_eq!(
+        runtime.current_result(40).unwrap().output,
+        fixture::Output::Independent { size_mm: 6 }
+    );
+}
+
+#[test]
 fn fixture_schedule() {
     // The existing planner takes explicit edges. Include the named input's producer
     // when projecting the authored graph onto that API.

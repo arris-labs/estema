@@ -76,7 +76,7 @@ Proposed Rust surface in [`src/runtime.rs`](../../src/runtime.rs):
   independent edit and interruption/retry in `activation_suppression`
   tests. Run
   `cargo test --locked -p estema --test first_referenced_fillet activation_suppression`.
-- [ ] Step 4 **[2]** — Reuse the activation path for the inclusive
+- [x] Step 4 **[2]** — Reuse the activation path for the inclusive
   rollback prefix. Cross the pad in both directions, combine rollback
   with suppression, and validate a dependency edit inside the inactive
   suffix. Add `activation_rollback` tests. Run

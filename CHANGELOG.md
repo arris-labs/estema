@@ -23,6 +23,10 @@
   flag with `Runtime::is_suppressed`. Rebuild commits retain inactive outputs for
   display through `Runtime::stale_result`. Rust code that matches
   `FeatureStatus` exhaustively must handle `FeatureStatus::Suppressed`.
+- Select an inclusive rollback prefix with `Runtime::set_rollback_marker` and
+  read the authored marker with `Runtime::rollback_marker`. Pass `None` to
+  return to the head. Rust code that matches `FeatureStatus` exhaustively
+  must handle `FeatureStatus::BeyondRollback`.
 - Report failed and blocked features alongside successful rebuilds. Read
   diagnostics through `RebuildReport::statuses` and retained outputs through
   `Runtime::stale_result`. An interrupted rebuild preserves the committed

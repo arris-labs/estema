@@ -136,6 +136,10 @@ pub enum FeatureStatus<Id, RefId, Failure> {
     Suppressed {
         stale_revision: Option<ResultRevision>,
     },
+    /// The feature follows the rollback marker in authored order.
+    BeyondRollback {
+        stale_revision: Option<ResultRevision>,
+    },
     Failed {
         stale_revision: Option<ResultRevision>,
         failure: FeatureFailure<Id, Failure>,
@@ -158,12 +162,19 @@ pub struct RebuildReport<Id, RefId, Failure> {
     pub statuses: BTreeMap<Id, FeatureStatus<Id, RefId, Failure>>,
 }
 
+#[derive(PartialEq, Eq)]
+enum Inactive {
+    Suppressed,
+    BeyondRollback,
+}
+
 /// Authored features, pending edits and the last committed results.
 pub struct Runtime<Id, Parameters, RefId, Output> {
     features: BTreeMap<Id, Feature<Id, Parameters, RefId>>,
     authored_order: Vec<Id>,
+    rollback_marker: Option<Id>,
     suppressed: BTreeSet<Id>,
-    committed_suppressed: BTreeSet<Id>,
+    committed_inactive: BTreeMap<Id, Inactive>,
     dirty: BTreeSet<Id>,
     revision: ResultRevision,
     results: BTreeMap<Id, CachedResult<Id, Output>>,
@@ -231,8 +242,9 @@ impl<Id: Copy + Ord, Parameters, RefId, Output> Runtime<Id, Parameters, RefId, O
             dirty: features.keys().copied().collect(),
             features,
             authored_order,
+            rollback_marker: None,
             suppressed: BTreeSet::new(),
-            committed_suppressed: BTreeSet::new(),
+            committed_inactive: BTreeMap::new(),
             revision: 0,
             results: BTreeMap::new(),
             unavailable: BTreeSet::new(),
@@ -254,9 +266,19 @@ impl<Id: Copy + Ord, Parameters, RefId, Output> Runtime<Id, Parameters, RefId, O
         self.revision
     }
 
-    /// The authored rollback marker. This fixed-graph runtime evaluates at the head.
+    /// The authored rollback marker, or `None` if the head is selected.
     pub fn rollback_marker(&self) -> Option<Id> {
-        None
+        self.rollback_marker
+    }
+
+    /// Stage an inclusive rollback prefix. Use `None` to select the head.
+    /// Result visibility changes on rebuild commit.
+    pub fn set_rollback_marker(&mut self, marker: Option<Id>) -> Result<(), GraphError<Id>> {
+        if let Some(id) = marker.filter(|id| !self.features.contains_key(id)) {
+            return Err(GraphError::UnknownChange(id));
+        }
+        self.rollback_marker = marker;
+        Ok(())
     }
 
     /// The authored suppression flag, or `None` if the feature is unknown.
@@ -389,16 +411,41 @@ impl<Id: Copy + Ord, Parameters, RefId, Output> Runtime<Id, Parameters, RefId, O
     where
         RefId: Clone,
     {
-        let activation_changes = self
+        let mut inactive: BTreeMap<_, _> = self
             .suppressed
-            .symmetric_difference(&self.committed_suppressed);
+            .iter()
+            .map(|&id| (id, Inactive::Suppressed))
+            .collect();
+        if let Some(marker) = self.rollback_marker {
+            let suffix = self
+                .authored_order
+                .iter()
+                .skip_while(|&&id| id != marker)
+                .skip(1);
+            inactive.extend(suffix.map(|&id| (id, Inactive::BeyondRollback)));
+        }
+        let activation_changes = inactive
+            .keys()
+            .chain(self.committed_inactive.keys())
+            .filter(|&id| inactive.get(id) != self.committed_inactive.get(id));
+        let roots: BTreeSet<_> = self
+            .dirty
+            .iter()
+            .chain(activation_changes)
+            .copied()
+            .collect();
         let order = regeneration_order(
             self.features
                 .values()
                 .map(|feature| (feature.id, feature.required_dependencies().collect())),
-            self.dirty.iter().chain(activation_changes).copied(),
+            roots.iter().copied(),
         )
         .map_err(RebuildError::Graph)?;
+        // An unchanged inactive dependent has no result to invalidate.
+        let order: Vec<_> = order
+            .into_iter()
+            .filter(|id| !inactive.contains_key(id) || roots.contains(id))
+            .collect();
         let dirty: BTreeSet<_> = order.iter().copied().collect();
         let mut statuses: BTreeMap<_, _> = self
             .results
@@ -413,16 +460,16 @@ impl<Id: Copy + Ord, Parameters, RefId, Output> Runtime<Id, Parameters, RefId, O
                 )
             })
             .collect();
-        for &id in &self.suppressed {
-            statuses.insert(
-                id,
-                FeatureStatus::Suppressed {
-                    stale_revision: self
-                        .results
-                        .get(&id)
-                        .map(|result| result.record.scope.revision),
-                },
-            );
+        for (&id, state) in &inactive {
+            let stale_revision = self
+                .results
+                .get(&id)
+                .map(|result| result.record.scope.revision);
+            let status = match state {
+                Inactive::Suppressed => FeatureStatus::Suppressed { stale_revision },
+                Inactive::BeyondRollback => FeatureStatus::BeyondRollback { stale_revision },
+            };
+            statuses.insert(id, status);
         }
         let mut report = RebuildReport {
             dirty,
@@ -439,7 +486,7 @@ impl<Id: Copy + Ord, Parameters, RefId, Output> Runtime<Id, Parameters, RefId, O
             .ok_or(RebuildError::RevisionExhausted)?;
         let mut staged = BTreeMap::<Id, CachedResult<Id, Output>>::new();
         'feature: for id in order {
-            if self.suppressed.contains(&id) {
+            if inactive.contains_key(&id) {
                 continue;
             }
             let feature = self
@@ -590,10 +637,10 @@ impl<Id: Copy + Ord, Parameters, RefId, Output> Runtime<Id, Parameters, RefId, O
             .dirty
             .iter()
             .copied()
-            .filter(|id| !staged.contains_key(id) && !self.suppressed.contains(id))
+            .filter(|id| !staged.contains_key(id) && !inactive.contains_key(id))
             .collect();
-        self.unavailable = self.dirty.union(&self.suppressed).copied().collect();
-        self.committed_suppressed.clone_from(&self.suppressed);
+        self.unavailable = self.dirty.iter().chain(inactive.keys()).copied().collect();
+        self.committed_inactive = inactive;
         self.results.extend(staged);
         self.revision = revision;
         Ok(report)
