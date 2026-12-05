@@ -33,3 +33,9 @@ rollback, and save pending edits for reload. Acceptance includes
 independent reference checking, matching native and Wasm report digests,
 and the separate Arris bolt-pattern and Laman-driven vase tests.
 [Cycle 1 evidence](docs/ROADMAP.md#cycle-1--rebuild-a-referenced-fillet)
+
+The unreleased runtimes also support authored insertion, reorder, removal
+of unused features and replacement of named reference recipes. The Cycle 2
+consumer-gate replay has passed its acceptance checks, including explicit
+repair of a lost pattern pick. Cycle 2 closure is tracked separately.
+[Cycle 2 replay evidence](docs/ROADMAP.md#evidence-from-the-consumer-gate-replay)

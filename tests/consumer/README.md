@@ -88,14 +88,15 @@ cargo test --locked --release --lib consumer_gate_timing -- --ignored --nocaptur
 tools/check.sh
 ```
 
-All seven commands passed on Estema
-`7e7b8093f2d65e4cb457089c8d134b2382519476`. The ArriX source suite
+All seven commands passed on the reviewed Estema tip
+`34ec3a2ee294230274e5194e942346165b49bd70`. The ArriX source suite
 passed seven tests, including the recorder. The portable runtime replay
 passed five Rust tests and four installed-wheel Python tests. The
 independent checker replay passed its test, including rejection of
 incorrect loss blame and a substituted winner. The full gate passed
-formatting, Clippy, workspace tests, doctests, the Wasm core build,
-native/Wasm parity, the README example and all 32 installed-wheel tests.
+formatting, Clippy, 45 Rust workspace tests, the Rust doctest, the Wasm
+core build, native/Wasm parity, the README example and all 32
+installed-wheel tests.
 
 | Record | SHA-256 |
 | --- | --- |
@@ -110,10 +111,10 @@ datum recipe. Suppression runs after insertion of independent feature 95.
 
 | Recorded transition | Authored features | Evaluator calls | Planning (ns) | Regeneration (ns) |
 | --- | ---: | --- | ---: | ---: |
-| Approve shared diameter | 5 | `[10, 20, 30, 40]` | 930 | 3,610 |
-| Lose copy 3 | 5 | `[20, 30]` | 870 | 1,810 |
-| Repair to copy 1 | 5 | `[40]` | 860 | 950 |
-| Suppress the cut | 6 | `[]` | 1,050 | 720 |
+| Approve shared diameter | 5 | `[10, 20, 30, 40]` | 900 | 3,670 |
+| Lose copy 3 | 5 | `[20, 30]` | 880 | 1,830 |
+| Repair to copy 1 | 5 | `[40]` | 840 | 930 |
+| Suppress the cut | 6 | `[]` | 1,040 | 700 |
 
 Planning covers graph validation, activation and affected-order
 construction. Regeneration covers report construction, reference

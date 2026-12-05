@@ -53,3 +53,25 @@ marker move. For a split, replay the user's choice of a candidate and
 verify that the repaired reference survives the next regeneration. Check
 reports and evaluator call counts at each edit. Measure planning and
 regeneration separately before revisiting invalidation or scheduling.
+
+### Evidence from the consumer-gate replay
+
+The seven replay acceptance commands passed at Estema
+`34ec3a2ee294230274e5194e942346165b49bd70` against the pinned
+ArriX revision `72b6d4495e48f9fbb0e2962377d05734237c109d`. The
+headless recorder observed the copy-3 pick and confirmation of the
+shared edit. Rust and the installed Python wheel replay loss of copy 3
+and explicit repair to copy 1, which remains selected through regrowth
+and save and reload. The same replay checks structural and activation
+edits, report details and evaluator calls. The independent checker
+rejects a substituted winner and incorrect loss blame. The shared gate
+passed, including matching native and Wasm reports. The timing run
+measured planning and regeneration separately for four transitions.
+[Commands, digests and timings](../tests/consumer/README.md#arrix-counterbore-replay) ·
+[Worked replay](DATA-MODEL.md#worked-consumer-replay) ·
+[Structural edit and repair contract](adr/0006-structural-edits-and-reference-repair.md)
+
+This replay exercises loss after removing a pattern instance. Capture of
+a particular split piece and removal of a producer with live dependants
+remain open. Cycle 2 closure is tracked separately.
+[Open design work](DATA-MODEL.md#planned-work)
