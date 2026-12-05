@@ -15,11 +15,12 @@ members = ["crates/estema-check"]
 crate-type = ["rlib", "cdylib"]
 
 [features]
-python = ["dep:pyo3"]
+python = ["dep:pyo3", "dep:serde_json"]
 
 [dependencies]
 pyo3 = { version = "0.26", optional = true, default-features = false, features = ["abi3-py310", "macros"] }
 serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", optional = true }
 
 [dev-dependencies]
 serde_json = "1"
