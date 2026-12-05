@@ -2,6 +2,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use serde::{Deserialize, Serialize};
+
 use crate::reference::{
     EntityId, EntityRef, Generated, ReferenceError, ReferenceOutcome, ReferencePath,
     ReferenceRecipe, ReferenceReport, ResultRecord, ResultRevision, ResultScope, Signature,
@@ -10,14 +12,14 @@ use crate::reference::{
 use crate::{GraphError, regeneration_order};
 
 /// One required input. The name that addresses it in the evaluator is the map key.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NamedReference<Id, RefId> {
     pub id: RefId,
     pub recipe: ReferenceRecipe<Id>,
 }
 
 /// An authored feature. Parameters and evaluator keys belong to the consumer.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Feature<Id, Parameters, RefId> {
     pub id: Id,
     pub evaluator: String,
@@ -40,6 +42,21 @@ impl<Id: Copy + Ord, Parameters, RefId> Feature<Id, Parameters, RefId> {
             [input.recipe.producer, source.feature]
         })
     }
+}
+
+const AUTHORED_GRAPH_VERSION: u32 = 1;
+
+/// A versioned record of authored history and activation state.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AuthoredGraph<Id, Parameters, RefId> {
+    pub version: u32,
+    /// Features in authored order.
+    pub features: Vec<Feature<Id, Parameters, RefId>>,
+    /// Suppressed feature IDs, serialized in ascending order.
+    #[serde(bound(deserialize = "Id: Deserialize<'de> + Ord"))]
+    pub suppressed: BTreeSet<Id>,
+    /// The inclusive rollback marker, or `None` if the head is selected.
+    pub rollback_marker: Option<Id>,
 }
 
 /// One successful evaluator result with its committed scope.
@@ -95,6 +112,15 @@ pub enum EditError<Id> {
         feature: Id,
         dependency: Id,
     },
+}
+
+/// A decoded authored graph that the runtime cannot load.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AuthoredGraphLoadError<Id> {
+    /// The version is checked before interpreting the authored graph.
+    UnsupportedVersion { version: u32 },
+    /// Graph, authored order, or activation validation failed.
+    Edit(EditError<Id>),
 }
 
 /// A rebuild that could not commit its staged results.
@@ -230,6 +256,31 @@ impl<Id: Copy + Ord, Parameters, RefId, Output> Runtime<Id, Parameters, RefId, O
         Ok(Self::from_validated_features(features, authored_order))
     }
 
+    /// Validate and load an authored graph at revision zero with empty result
+    /// caches and every feature dirty.
+    ///
+    /// Bind consumer evaluators by their saved keys when rebuilding.
+    pub fn from_authored_graph(
+        graph: AuthoredGraph<Id, Parameters, RefId>,
+    ) -> Result<Self, AuthoredGraphLoadError<Id>> {
+        if graph.version != AUTHORED_GRAPH_VERSION {
+            return Err(AuthoredGraphLoadError::UnsupportedVersion {
+                version: graph.version,
+            });
+        }
+
+        let mut runtime =
+            Self::new_ordered(graph.features).map_err(AuthoredGraphLoadError::Edit)?;
+        let activation_error = |error| AuthoredGraphLoadError::Edit(EditError::Graph(error));
+        for id in graph.suppressed {
+            runtime.set_suppressed(id, true).map_err(activation_error)?;
+        }
+        runtime
+            .set_rollback_marker(graph.rollback_marker)
+            .map_err(activation_error)?;
+        Ok(runtime)
+    }
+
     fn from_validated_features(
         features: Vec<Feature<Id, Parameters, RefId>>,
         authored_order: Vec<Id>,
@@ -254,6 +305,24 @@ impl<Id: Copy + Ord, Parameters, RefId, Output> Runtime<Id, Parameters, RefId, O
     /// Feature IDs in the validated authored history order.
     pub fn authored_order(&self) -> &[Id] {
         &self.authored_order
+    }
+
+    /// Export authored history and activation state, including pending edits.
+    pub fn authored_graph(&self) -> AuthoredGraph<Id, Parameters, RefId>
+    where
+        Parameters: Clone,
+        RefId: Clone,
+    {
+        AuthoredGraph {
+            version: AUTHORED_GRAPH_VERSION,
+            features: self
+                .authored_order
+                .iter()
+                .map(|id| self.features[id].clone())
+                .collect(),
+            suppressed: self.suppressed.clone(),
+            rollback_marker: self.rollback_marker,
+        }
     }
 
     /// Look up the authored feature, including pending edits.

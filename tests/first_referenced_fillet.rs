@@ -5,7 +5,10 @@ use estema::reference::{
     resolve_reference,
 };
 use estema::regeneration_order;
-use estema::runtime::{BlockReason, EditError, FeatureFailure, FeatureStatus, RebuildError};
+use estema::runtime::{
+    AuthoredGraph, AuthoredGraphLoadError, BlockReason, EditError, FeatureFailure, FeatureStatus,
+    RebuildError, Runtime,
+};
 use serde_json::json;
 
 #[path = "fixtures/first_referenced_fillet.rs"]
@@ -617,6 +620,287 @@ fn activation_rollback_rejects_invalid_edits_in_the_inactive_suffix() {
     assert_eq!(
         runtime.current_result(40).unwrap().output,
         fixture::Output::Independent { size_mm: 6 }
+    );
+}
+
+#[test]
+fn persistence_record_round_trips_authored_history() {
+    let mut features = fixture::authored_graph();
+    features.rotate_right(1);
+    features[2].dependencies.push(10);
+    let references = &mut features[3].references;
+    let mut unsigned = references["rim"].clone();
+    unsigned.id = "second fillet rim";
+    unsigned.recipe.signature = None;
+    references.insert("other_rim".into(), unsigned);
+
+    let mut runtime = fixture::Runtime::new_ordered(features).unwrap();
+    let mock = fixture::Mock::default();
+    runtime.rebuild(&mut mock.evaluators()).unwrap();
+    assert_eq!(mock.take_calls(), fixture::expected::FIRST_BUILD_CALLS);
+    runtime.set_suppressed(30, true).unwrap();
+    runtime.rebuild(&mut mock.evaluators()).unwrap();
+    runtime.set_suppressed(20, true).unwrap();
+    runtime.set_rollback_marker(Some(20)).unwrap();
+    set_parameter(&mut runtime, 40, "size_mm", 6);
+
+    let ids = [40, 10, 20, 30];
+    let revision = runtime.revision();
+    let dirty = runtime.dirty().clone();
+    let snapshot = ids.map(|id| {
+        (
+            runtime.current_result(id).cloned(),
+            runtime.stale_result(id).cloned(),
+        )
+    });
+
+    let record = runtime.authored_graph();
+    assert!(mock.take_calls().is_empty());
+    assert_eq!(runtime.revision(), revision);
+    assert_eq!(runtime.dirty(), &dirty);
+    for (id, (current, stale)) in ids.into_iter().zip(&snapshot) {
+        assert_eq!(runtime.current_result(id), current.as_ref());
+        assert_eq!(runtime.stale_result(id), stale.as_ref());
+    }
+
+    let stored = serde_json::to_string(&record).unwrap();
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&stored).unwrap(),
+        json!({
+            "version": 1,
+            "features": [
+                {
+                    "id": 40, "evaluator": "independent", "parameters": { "size_mm": 6 },
+                    "dependencies": [], "references": {}
+                },
+                {
+                    "id": 10, "evaluator": "sketch", "parameters": { "diameter_mm": 10 },
+                    "dependencies": [], "references": {}
+                },
+                {
+                    "id": 20, "evaluator": "pad", "parameters": { "height_mm": 8 },
+                    "dependencies": [10, 10], "references": {}
+                },
+                {
+                    "id": 30, "evaluator": "fillet", "parameters": { "radius_mm": 1 },
+                    "dependencies": [],
+                    "references": {
+                        "rim": {
+                            "id": "fillet rim",
+                            "recipe": {
+                                "expected_kind": "edge", "producer": 20,
+                                "path": {
+                                    "relation": "generated_from_role",
+                                    "source": { "feature": 10, "role": "circle" }
+                                },
+                                "signature": { "schema": "pad.rim.centroid_x_um.v1", "value": 0 }
+                            }
+                        },
+                        "other_rim": {
+                            "id": "second fillet rim",
+                            "recipe": {
+                                "expected_kind": "edge", "producer": 20,
+                                "path": {
+                                    "relation": "generated_from_role",
+                                    "source": { "feature": 10, "role": "circle" }
+                                }
+                            }
+                        }
+                    }
+                }
+            ],
+            "suppressed": [20, 30],
+            "rollback_marker": 20
+        })
+    );
+
+    let decoded: AuthoredGraph<u64, fixture::Parameters, String> =
+        serde_json::from_str(&stored).unwrap();
+    let loaded = Runtime::<_, _, _, fixture::Output>::from_authored_graph(decoded).unwrap();
+    assert_eq!(loaded.authored_order(), ids);
+    assert_eq!(loaded.revision(), 0);
+    assert_eq!(loaded.dirty(), &ids.into());
+    for id in ids {
+        assert_eq!(loaded.current_result(id), None);
+        assert_eq!(loaded.stale_result(id), None);
+    }
+    assert_eq!(
+        serde_json::to_string(&loaded.authored_graph()).unwrap(),
+        stored
+    );
+}
+
+#[test]
+fn persistence_record_distinguishes_decode_errors_from_unsupported_versions() {
+    type Record = AuthoredGraph<u64, fixture::Parameters, String>;
+    type Loaded = Runtime<u64, fixture::Parameters, String, fixture::Output>;
+
+    let empty = json!({ "version": 1, "features": [], "suppressed": [] });
+    for required in ["version", "features", "suppressed"] {
+        let mut missing = empty.clone();
+        missing.as_object_mut().unwrap().remove(required);
+        assert!(
+            serde_json::from_value::<Record>(missing).is_err(),
+            "{required}"
+        );
+    }
+    let mut malformed = empty.clone();
+    malformed["features"] = json!([{
+        "id": 10,
+        "evaluator": "sketch",
+        "parameters": { "diameter_mm": "ten" },
+        "dependencies": [],
+        "references": {}
+    }]);
+    assert!(serde_json::from_value::<Record>(malformed).is_err());
+
+    let absent = serde_json::from_value::<Record>(empty.clone()).unwrap();
+    assert_eq!(absent.rollback_marker, None);
+    assert_eq!(
+        Loaded::from_authored_graph(absent)
+            .unwrap()
+            .rollback_marker(),
+        None
+    );
+    let mut null = empty;
+    null["rollback_marker"] = json!(null);
+    let explicit_null = serde_json::from_value::<Record>(null).unwrap();
+    assert_eq!(explicit_null.rollback_marker, None);
+
+    let unsupported: Record = serde_json::from_value(json!({
+        "version": 2,
+        "features": [{
+            "id": 10,
+            "evaluator": "sketch",
+            "parameters": { "diameter_mm": 10 },
+            "dependencies": [99],
+            "references": {}
+        }],
+        "suppressed": []
+    }))
+    .unwrap();
+    assert_eq!(
+        Loaded::from_authored_graph(unsupported).err(),
+        Some(AuthoredGraphLoadError::UnsupportedVersion { version: 2 })
+    );
+}
+
+#[test]
+fn persistence_record_validates_all_dependencies_before_authored_order() {
+    let valid = fixture::Runtime::new_ordered(fixture::authored_graph())
+        .unwrap()
+        .authored_graph();
+    let graph_error = |error| Some(AuthoredGraphLoadError::Edit(EditError::Graph(error)));
+    let order_error = |dependency| {
+        Some(AuthoredGraphLoadError::Edit(EditError::OrderViolation {
+            feature: 30,
+            dependency,
+        }))
+    };
+
+    let mut duplicate = valid.clone();
+    duplicate.features.push(duplicate.features[0].clone());
+    assert_eq!(
+        fixture::Runtime::from_authored_graph(duplicate).err(),
+        graph_error(GraphError::DuplicateFeature(10))
+    );
+
+    let mut explicit = valid.clone();
+    explicit.features[1].dependencies.push(99);
+    assert_eq!(
+        fixture::Runtime::from_authored_graph(explicit).err(),
+        graph_error(GraphError::UnknownDependency {
+            feature: 20,
+            dependency: 99,
+        })
+    );
+
+    let mut producer = valid.clone();
+    producer.features[2]
+        .references
+        .get_mut("rim")
+        .unwrap()
+        .recipe
+        .producer = 98;
+    assert_eq!(
+        fixture::Runtime::from_authored_graph(producer).err(),
+        graph_error(GraphError::UnknownDependency {
+            feature: 30,
+            dependency: 98,
+        })
+    );
+
+    let mut source = valid.clone();
+    source.features[2]
+        .references
+        .get_mut("rim")
+        .unwrap()
+        .recipe
+        .path = ReferencePath::GeneratedFromRole {
+        source: RoleRef {
+            feature: 97,
+            role: fixture::SKETCH_CIRCLE.into(),
+        },
+    };
+    assert_eq!(
+        fixture::Runtime::from_authored_graph(source).err(),
+        graph_error(GraphError::UnknownDependency {
+            feature: 30,
+            dependency: 97,
+        })
+    );
+
+    let mut cycle = valid.clone();
+    cycle.features.rotate_right(1);
+    cycle.features[1].dependencies.push(20);
+    cycle.rollback_marker = Some(40);
+    cycle.suppressed.insert(10);
+    assert_eq!(
+        fixture::Runtime::from_authored_graph(cycle).err(),
+        graph_error(GraphError::Cycle {
+            blocked: vec![10, 20, 30],
+        })
+    );
+
+    let mut late_producer = valid.clone();
+    late_producer.features.swap(1, 2);
+    assert_eq!(
+        fixture::Runtime::from_authored_graph(late_producer).err(),
+        order_error(20)
+    );
+
+    let mut late_source = valid;
+    late_source.features[1].dependencies.clear();
+    late_source.features.rotate_left(1);
+    assert_eq!(
+        fixture::Runtime::from_authored_graph(late_source).err(),
+        order_error(10)
+    );
+}
+
+#[test]
+fn persistence_record_rejects_unknown_activation_ids() {
+    let valid = fixture::Runtime::new_ordered(fixture::authored_graph())
+        .unwrap()
+        .authored_graph();
+    let unknown = |id| {
+        Some(AuthoredGraphLoadError::Edit(EditError::Graph(
+            GraphError::UnknownChange(id),
+        )))
+    };
+
+    let mut suppressed = valid.clone();
+    suppressed.suppressed.insert(98);
+    assert_eq!(
+        fixture::Runtime::from_authored_graph(suppressed).err(),
+        unknown(98)
+    );
+
+    let mut rollback = valid;
+    rollback.rollback_marker = Some(99);
+    assert_eq!(
+        fixture::Runtime::from_authored_graph(rollback).err(),
+        unknown(99)
     );
 }
 
