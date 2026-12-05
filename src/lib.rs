@@ -1,4 +1,4 @@
-#![doc = "Deterministic feature graph regeneration planning for parametric CAD."]
+#![doc = "Deterministic feature graph regeneration and references for parametric CAD."]
 #![forbid(unsafe_code)]
 
 use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
@@ -6,6 +6,7 @@ use std::fmt;
 
 #[cfg(feature = "python")]
 mod python;
+pub mod reference;
 
 /// A feature graph or change set that cannot be scheduled.
 #[derive(Debug, Clone, PartialEq, Eq)]

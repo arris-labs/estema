@@ -68,7 +68,7 @@ consumer owns the comment and the role-to-parameter mapping.
   The fixture uses Rust tables so the test can replay it without adding a
   parsing dependency. Edge 92 comes from a second sketch role in the
   edited result.
-- [ ] Step 2 **[3]** — Implement capture and replay for the worked path
+- [x] Step 2 **[3]** — Implement capture and replay for the worked path
   against supplied result records. Use the fixture to settle and write
   the capture ADR, including required historical provenance, recipe
   fields and the minimum facts the checker needs. Round-trip a recipe
@@ -81,6 +81,8 @@ consumer owns the comment and the role-to-parameter mapping.
   with candidates `[82, 83]` in provenance order after deduplication.
   Include the caller reference ID in both outcomes. Check
   `cargo test --locked --test first_referenced_fillet capture_and_resolve`.
+  [ADR 0001](../adr/0001-generated-reference.md) records the historical
+  scope checks, tagged recipe encoding and replay claims.
 - [ ] Step 3 **[3]** — Connect the replay to keyed evaluators and cached
   results. Validate the graph before dispatch, including implied
   dependencies from references. Reject a disconnected cycle with no
@@ -157,9 +159,6 @@ includes the wasm core build and the installed-wheel planner example.
 
 ## Open questions
 
-- ⚠ OPEN: Which fields and encodings are sufficient for capture, replay
-  and independent checking? The step 2 implementer settles these with
-  the worked fixture and records the result in the capture ADR.
 - The maintainer's later decisions on split signatures, split-piece
   recipes and authored deletion remain in the
   [idea](../ideas/first-referenced-fillet.md#decision-for-the-human).
