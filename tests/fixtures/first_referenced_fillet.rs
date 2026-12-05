@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 
 use estema::reference::{
     EntityId, Generated, ReferenceOutcome, ReferencePath, ReferenceRecipe, ResultRecord,
-    ResultScope, RoleRef, capture_reference,
+    ResultScope, RoleRef, Signature, capture_reference,
 };
 use estema::runtime::{self, Evaluation, EvaluationError, EvaluationOutput};
 
@@ -56,6 +56,7 @@ pub const GRAPH: [Feature; 4] = [
 
 pub const SKETCH_CIRCLE: &str = "circle";
 pub const FILLET_REFERENCE: &str = "fillet rim";
+pub const RIM_SIGNATURE_SCHEMA: &str = "pad.rim.centroid_x_um.v1";
 
 pub struct Revision {
     pub id: u64,
@@ -65,6 +66,7 @@ pub struct Revision {
     pub sketch_inventory: &'static [(u64, &'static str)],
     pub sketch_roles: &'static [(&'static str, u64)],
     pub pad_inventory: &'static [(u64, &'static str)],
+    pub pad_signatures: &'static [(u64, i64)],
     // Rows map sketch entities to their ordered Generated outputs in the pad.
     pub pad_generated: &'static [(u64, &'static [u64])],
 }
@@ -77,6 +79,7 @@ pub const HISTORICAL: Revision = Revision {
     sketch_inventory: &[(7, "sketch_entity")],
     sketch_roles: &[(SKETCH_CIRCLE, 7)],
     pad_inventory: &[(70, "edge")],
+    pad_signatures: &[(70, 0)],
     pad_generated: &[(7, &[70])],
 };
 
@@ -88,6 +91,7 @@ pub const HEAD: Revision = Revision {
     sketch_inventory: &[(7, "sketch_entity")],
     sketch_roles: &[(SKETCH_CIRCLE, 7)],
     pad_inventory: &[(81, "edge")],
+    pad_signatures: &[],
     pad_generated: &[(7, &[81])],
 };
 
@@ -99,6 +103,7 @@ pub const EDITED: Revision = Revision {
     sketch_inventory: &[(9, "sketch_entity"), (11, "sketch_entity")],
     sketch_roles: &[(SKETCH_CIRCLE, 9), ("other", 11)],
     pad_inventory: &[(92, "edge"), (91, "edge")],
+    pad_signatures: &[],
     pad_generated: &[(9, &[91]), (11, &[92])],
 };
 
@@ -114,6 +119,7 @@ pub const SPLIT: Revision = Revision {
     id: 5,
     height_mm: 10,
     pad_inventory: &[(83, "edge"), (92, "edge"), (86, "face"), (82, "edge")],
+    pad_signatures: &[(82, 0), (83, 0)],
     pad_generated: &[(9, &[82, 82, 86]), (11, &[92]), (9, &[83, 82])],
     ..EDITED
 };
@@ -121,6 +127,19 @@ pub const SPLIT: Revision = Revision {
 fn inventory(rows: &[(EntityId, &str)]) -> BTreeMap<EntityId, String> {
     rows.iter()
         .map(|&(entity, kind)| (entity, kind.into()))
+        .collect()
+}
+
+fn rim_signature(value: i64) -> Signature {
+    Signature {
+        schema: RIM_SIGNATURE_SCHEMA.into(),
+        value,
+    }
+}
+
+fn signatures(rows: &[(EntityId, i64)]) -> BTreeMap<EntityId, Signature> {
+    rows.iter()
+        .map(|&(entity, value)| (entity, rim_signature(value)))
         .collect()
 }
 
@@ -150,6 +169,7 @@ pub fn reference_records(revision: &Revision) -> [ResultRecord<u64>; 2] {
     let sketch = ResultRecord {
         scope: sketch_scope,
         inventory: inventory(revision.sketch_inventory),
+        signatures: BTreeMap::new(),
         roles: roles(revision.sketch_roles),
         generated: Vec::new(),
     };
@@ -159,6 +179,7 @@ pub fn reference_records(revision: &Revision) -> [ResultRecord<u64>; 2] {
             revision: revision.id,
         },
         inventory: inventory(revision.pad_inventory),
+        signatures: signatures(revision.pad_signatures),
         roles: Default::default(),
         generated: generated(revision, sketch_scope),
     };
@@ -187,6 +208,7 @@ pub fn authored_graph() -> Vec<AuthoredFeature> {
                                 role: SKETCH_CIRCLE.into(),
                             },
                         },
+                        signature: Some(rim_signature(0)),
                     };
                     (
                         input.name.into(),
@@ -267,6 +289,7 @@ impl Mock {
                 return Ok(EvaluationOutput {
                     output: Output::Sketch { diameter_mm },
                     inventory: inventory(revision.sketch_inventory),
+                    signatures: BTreeMap::new(),
                     roles: roles(revision.sketch_roles),
                     generated: Vec::new(),
                 });
@@ -290,6 +313,7 @@ impl Mock {
                         height_mm,
                     },
                     inventory: inventory(revision.pad_inventory),
+                    signatures: signatures(revision.pad_signatures),
                     roles: BTreeMap::new(),
                     generated: generated(&revision, sketch.record.scope),
                 });
@@ -312,6 +336,7 @@ impl Mock {
         Ok(EvaluationOutput {
             output,
             inventory: BTreeMap::new(),
+            signatures: BTreeMap::new(),
             roles: BTreeMap::new(),
             generated: Vec::new(),
         })

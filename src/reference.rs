@@ -8,6 +8,14 @@ use serde::{Deserialize, Serialize};
 /// An evaluator-supplied entity ID, local to one result.
 pub type EntityId = u64;
 
+/// An adapter-defined measurement of an entity.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Signature {
+    /// Identifies the measured field, frame, unit and quantization rule.
+    pub schema: String,
+    pub value: i64,
+}
+
 /// The caller's revision for one producer's result.
 pub type ResultRevision = u64;
 
@@ -48,6 +56,8 @@ pub struct ResultRecord<Id> {
     pub scope: ResultScope<Id>,
     /// Entity IDs and their evaluator-defined kinds.
     pub inventory: BTreeMap<EntityId, String>,
+    /// Optional measurements keyed by entity ID in this result.
+    pub signatures: BTreeMap<EntityId, Signature>,
     /// Stable local role keys and the result entities they identify.
     pub roles: BTreeMap<String, EntityId>,
     /// Generated provenance in evaluator-supplied order.
@@ -55,7 +65,7 @@ pub struct ResultRecord<Id> {
 }
 
 impl<Id: Copy + Ord> ResultRecord<Id> {
-    /// Check role and provenance endpoints and ensure every entity has an origin.
+    /// Check signature, role and provenance endpoints and ensure every entity has an origin.
     /// The lookup supplies the upstream results available to this result.
     pub fn validate<'a>(
         &self,
@@ -68,6 +78,13 @@ impl<Id: Copy + Ord> ResultRecord<Id> {
             result: self.scope,
             issue,
         };
+        if let Some(&entity) = self
+            .signatures
+            .keys()
+            .find(|entity| !self.inventory.contains_key(entity))
+        {
+            return Err(invalid(ProvenanceIssue::UnknownSignatureEntity { entity }));
+        }
         let mut accounted_for = BTreeSet::new();
         for (role, &entity) in &self.roles {
             if !self.inventory.contains_key(&entity) {
@@ -128,6 +145,9 @@ pub struct ReferenceRecipe<Id> {
     pub expected_kind: String,
     pub producer: Id,
     pub path: ReferencePath<Id>,
+    /// The picked entity's measurement at the inspected revision, when supplied.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signature: Option<Signature>,
 }
 
 /// A replay claim that can be checked against the recipe and result records.
@@ -160,6 +180,9 @@ pub enum ReferenceOutcome<Id> {
 /// The inconsistent fact in an evaluator result record.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ProvenanceIssue<Id> {
+    UnknownSignatureEntity {
+        entity: EntityId,
+    },
     UnknownRoleEntity {
         role: String,
         entity: EntityId,
@@ -288,6 +311,7 @@ pub fn capture_reference<'a, Id: Copy + Ord + 'a>(
                 role: role.clone(),
             },
         },
+        signature: result.signatures.get(&pick.entity).cloned(),
     })
 }
 

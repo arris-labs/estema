@@ -1,7 +1,7 @@
 use estema::GraphError;
 use estema::reference::{
     ProvenanceIssue, ReferenceError, ReferenceOutcome, ReferencePath, ReferenceRecipe,
-    ResultRecord, ResultScope, RoleRef, capture_reference, resolve_reference,
+    ResultRecord, ResultScope, RoleRef, Signature, capture_reference, resolve_reference,
 };
 use estema::regeneration_order;
 use estema::runtime::{BlockReason, FeatureFailure, FeatureStatus, RebuildError};
@@ -59,6 +59,10 @@ fn capture_and_resolve_saved_pick() {
             "path": {
                 "relation": "generated_from_role",
                 "source": { "feature": 10, "role": "circle" }
+            },
+            "signature": {
+                "schema": "pad.rim.centroid_x_um.v1",
+                "value": 0
             }
         })
     );
@@ -85,6 +89,32 @@ fn capture_and_resolve_saved_pick() {
         ReferenceOutcome::Resolved {
             entity: records[1].scope.entity(fixture::expected::HEAD_WINNER),
         }
+    );
+}
+
+#[test]
+fn legacy_recipe_omits_the_signature_and_signed_measurements_round_trip() {
+    let legacy = json!({
+        "expected_kind": "edge",
+        "producer": 20,
+        "path": {
+            "relation": "generated_from_role",
+            "source": { "feature": 10, "role": "circle" }
+        }
+    });
+    let recipe: ReferenceRecipe<u64> = serde_json::from_value(legacy.clone()).unwrap();
+    assert_eq!(recipe.signature, None);
+    assert_eq!(serde_json::to_value(&recipe).unwrap(), legacy);
+
+    let mut records = fixture::reference_records(&fixture::HISTORICAL);
+    let pick = records[1].scope.entity(fixture::expected::HISTORICAL_PICK);
+    records[1].signatures.get_mut(&pick.entity).unwrap().value = i64::MIN;
+    let signed = capture_reference(pick, |producer| find_result(&records, producer)).unwrap();
+    let serialized = serde_json::to_value(&signed).unwrap();
+    assert_eq!(serialized["signature"]["value"], json!(i64::MIN));
+    assert_eq!(
+        serde_json::from_value::<ReferenceRecipe<u64>>(serialized).unwrap(),
+        signed
     );
 }
 
@@ -166,6 +196,11 @@ fn capture_and_resolve_ambiguous_continuation_in_recorded_order() {
     let picked_piece = records[1]
         .scope
         .entity(fixture::expected::SPLIT_CANDIDATES[0]);
+    records[1]
+        .signatures
+        .get_mut(&picked_piece.entity)
+        .unwrap()
+        .value = -600;
     assert_eq!(
         capture_reference(picked_piece, |producer| find_result(&records, producer)),
         Err(ReferenceError::UnsupportedCapture { pick: picked_piece })
@@ -396,6 +431,59 @@ fn partial_results_commit_independent_work_and_retry_the_failed_branch() {
         fixture::Output::Fillet {
             radius_mm: 1,
             rim: fixture::expected::HISTORICAL_PICK
+        }
+    );
+}
+
+#[test]
+fn rebuild_rejects_an_evaluator_signature_for_an_unknown_entity() {
+    let mut runtime = fixture::Runtime::new(fixture::authored_graph()).unwrap();
+    let mock = fixture::Mock::default();
+    let mut evaluators = mock.evaluators();
+    runtime.rebuild(&mut evaluators).unwrap();
+    let pad = runtime.current_result(20).unwrap().clone();
+    let fillet_revision = runtime.current_result(30).unwrap().record.scope.revision;
+
+    let unknown = 999;
+    let mut evaluate_pad = evaluators.remove("pad").unwrap();
+    evaluators.insert(
+        "pad".into(),
+        Box::new(move |input| {
+            let mut evaluated = evaluate_pad(input)?;
+            evaluated.signatures.insert(
+                unknown,
+                Signature {
+                    schema: fixture::RIM_SIGNATURE_SCHEMA.into(),
+                    value: 0,
+                },
+            );
+            Ok(evaluated)
+        }),
+    );
+
+    set_parameter(&mut runtime, 20, "height_mm", fixture::HISTORICAL.height_mm);
+    let report = runtime.rebuild(&mut evaluators).unwrap();
+    assert_eq!(report.order, [20]);
+    assert_eq!(
+        report.statuses[&20],
+        FeatureStatus::Failed {
+            stale_revision: Some(pad.record.scope.revision),
+            failure: FeatureFailure::InvalidResult(ReferenceError::InconsistentProvenance {
+                result: ResultScope {
+                    producer: 20,
+                    revision: runtime.revision(),
+                },
+                issue: ProvenanceIssue::UnknownSignatureEntity { entity: unknown },
+            }),
+        }
+    );
+    assert!(runtime.current_result(20).is_none());
+    assert_eq!(runtime.stale_result(20), Some(&pad));
+    assert_eq!(
+        report.statuses[&30],
+        FeatureStatus::Blocked {
+            stale_revision: Some(fillet_revision),
+            reason: BlockReason::Upstream { features: vec![20] },
         }
     );
 }

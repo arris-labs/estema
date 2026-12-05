@@ -4,7 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::reference::{
     EntityId, EntityRef, Generated, ReferenceError, ReferenceOutcome, ReferencePath,
-    ReferenceRecipe, ReferenceReport, ResultRecord, ResultRevision, ResultScope, resolve_reference,
+    ReferenceRecipe, ReferenceReport, ResultRecord, ResultRevision, ResultScope, Signature,
+    resolve_reference,
 };
 use crate::{GraphError, regeneration_order};
 
@@ -56,6 +57,8 @@ pub struct Evaluation<'a, Id, Parameters, Output> {
 pub struct EvaluationOutput<Id, Output> {
     pub output: Output,
     pub inventory: BTreeMap<EntityId, String>,
+    /// Optional measurements of entities in the inventory.
+    pub signatures: BTreeMap<EntityId, Signature>,
     pub roles: BTreeMap<String, EntityId>,
     pub generated: Vec<Generated<Id>>,
 }
@@ -398,6 +401,7 @@ impl<Id: Copy + Ord, Parameters, RefId, Output> Runtime<Id, Parameters, RefId, O
                     revision,
                 },
                 inventory: evaluated.inventory,
+                signatures: evaluated.signatures,
                 roles: evaluated.roles,
                 generated: evaluated.generated,
             };
