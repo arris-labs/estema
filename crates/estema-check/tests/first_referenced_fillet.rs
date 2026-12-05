@@ -32,10 +32,37 @@ fn assert_replay<RefId: AsRef<str> + Clone + Debug + Eq>(
             Ok(())
         );
     }
+    let rim_claim = &report.references[&30]["rim"];
+    check_corrupt_replay(runtime, rim_claim);
+    if variant.name == "weak_provenance" {
+        let input = &inputs["rim"];
+        let precise_pad = fixture::precise_weak_provenance(lookup(20).unwrap());
+        let precise_lookup = |id| {
+            if id == 20 {
+                Some(&precise_pad)
+            } else {
+                lookup(id)
+            }
+        };
+        let control = ReferenceReport {
+            candidates: vec![82],
+            outcome: ReferenceOutcome::Resolved {
+                entity: precise_pad.scope.entity(82),
+            },
+            ..rim_claim.clone()
+        };
+        assert_eq!(
+            check_reference(&input.id, &input.recipe, precise_lookup, &control),
+            Ok(())
+        );
+    }
     outputs
 }
 
-fn check_corrupt_replay(runtime: &fixture::Runtime<String>, claim: &ReferenceReport<u64, String>) {
+fn check_corrupt_replay<RefId: Clone + Debug + Eq>(
+    runtime: &fixture::Runtime<RefId>,
+    claim: &ReferenceReport<u64, RefId>,
+) {
     let input = &runtime.feature(30).unwrap().references["rim"];
     let check = |corrupted| {
         let lookup = |id| runtime.current_result(id).map(|result| &result.record);
@@ -47,22 +74,29 @@ fn check_corrupt_replay(runtime: &fixture::Runtime<String>, claim: &ReferenceRep
             "modified claim {corrupted:#?}"
         );
     };
+    if claim.candidates.len() > 1 {
+        let mut missing = claim.clone();
+        missing.candidates.remove(0);
+        check(missing);
+        let mut reversed = claim.clone();
+        reversed.candidates.reverse();
+        check(reversed);
+    }
     let mut wrong_outcome = claim.clone();
     wrong_outcome.outcome = match claim.outcome {
         ReferenceOutcome::Resolved { .. } if claim.candidates.len() > 1 => {
-            let mut missing = claim.clone();
-            missing.candidates.remove(0);
-            check(missing);
-            let mut swapped = claim.clone();
-            swapped.candidates.swap(0, 1);
-            check(swapped);
             ReferenceOutcome::Resolved {
                 entity: claim.producer.entity(claim.candidates[0]),
             }
         }
-        ReferenceOutcome::Ambiguous { .. } => ReferenceOutcome::Resolved {
-            entity: claim.producer.entity(fixture::expected::SPLIT_WINNER),
-        },
+        ReferenceOutcome::Ambiguous { .. } => {
+            let mut wrong_blame = claim.clone();
+            wrong_blame.outcome = ReferenceOutcome::Ambiguous { at: 10 };
+            check(wrong_blame);
+            ReferenceOutcome::Resolved {
+                entity: claim.producer.entity(claim.candidates[0]),
+            }
+        }
         ReferenceOutcome::Lost { .. } => ReferenceOutcome::Lost {
             at: 10,
             last_matched: None,
@@ -108,6 +142,7 @@ fn persistence_replay_reproduces_the_referenced_fillet_sweep() {
         let mock = fixture::Mock::default();
         let mut evaluators = mock.evaluators();
         let report = runtime.rebuild(&mut evaluators).unwrap();
+        assert_eq!(report.dirty, [10, 20, 30, 40].into(), "{name}");
         assert_eq!(report.order, variant.fresh_calls, "{name}");
         assert_eq!(mock.take_calls(), variant.fresh_calls, "{name}");
         assert_eq!(
@@ -118,7 +153,6 @@ fn persistence_replay_reproduces_the_referenced_fillet_sweep() {
         assert!(runtime.stale_result(30).is_none(), "{name}");
 
         let claim = &report.references[&30]["rim"];
-        check_corrupt_replay(&runtime, claim);
         let saved_recipe = runtime.feature(30).unwrap().references["rim"]
             .recipe
             .clone();

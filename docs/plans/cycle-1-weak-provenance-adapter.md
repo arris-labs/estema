@@ -82,7 +82,7 @@ copies its emitted record and removes the two `9 → 83` rows.
   signatures. Restore the pad height and verify dispatch `[20, 30]` and
   resolution to edge 91. Run
   `cargo test --locked --test first_referenced_fillet weak_provenance`.
-- [ ] Step 2 **[2]** — Extend the persistence sweep in
+- [x] Step 2 **[2]** — Extend the persistence sweep in
   `crates/estema-check/tests/first_referenced_fillet.rs` to verify the
   weak claims on the incremental and reloaded graphs. Require
   `CheckError::Mismatch` with the original derived claim for a false
