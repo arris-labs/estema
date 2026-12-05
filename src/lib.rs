@@ -4,6 +4,10 @@
 use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 use std::fmt;
 
+// Shared fixtures also exercise the library through integration tests.
+#[cfg(test)]
+extern crate self as estema;
+
 #[cfg(feature = "python")]
 mod python;
 pub mod reference;

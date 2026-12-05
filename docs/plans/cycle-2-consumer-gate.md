@@ -167,7 +167,7 @@ and new recipe encoding for particular pieces of a split.
   `72b6d4495e48f9fbb0e2962377d05734237c109d`, the full native and Wasm
   report SHA-256 is
   `fe12dcf6fca8cba2c7db5564c0de6fb828caf3d2f8ba300c5935c3e87250c31b`.
-- [ ] Step 8 **[2]** — Measure planning and regeneration on the recorded
+- [x] Step 8 **[2]** — Measure planning and regeneration on the recorded
   graph. Use a dev-only timing entry point around the existing runtime
   phases. Measure validation, activation and affected-order construction
   as planning, then reference resolution, evaluation and commit as
@@ -177,6 +177,26 @@ and new recipe encoding for particular pieces of a split.
   `cargo test --locked --release --lib consumer_gate_timing -- --ignored --nocapture`.
   Record machine, profile, graph size, repetitions and results for a shared
   diameter edit, loss, repair and a zero-dispatch operation.
+
+  The local baseline used an AMD Ryzen 9 7950X on x86_64 Linux
+  7.0.0-44-generic, with rustc 1.99.0 and Cargo's optimized release
+  profile. Each transition reports the median of 1,000 wall-clock
+  measurements after 100 warm-up replays. The graph has five dependency
+  edges, including the two implied by the datum reference. Suppression
+  runs after inserting independent feature 95.
+
+  | Recorded transition | Authored features | Evaluator calls | Planning (ns) | Regeneration (ns) |
+  | --- | ---: | --- | ---: | ---: |
+  | Approve shared diameter | 5 | `[10, 20, 30, 40]` | 900 | 3,590 |
+  | Lose copy 3 | 5 | `[20, 30]` | 840 | 1,760 |
+  | Repair to copy 1 | 5 | `[40]` | 830 | 930 |
+  | Suppress the cut | 6 | `[]` | 1,010 | 680 |
+
+  The timer splits `Runtime::rebuild` after activation, full graph
+  validation and affected-order construction. Regeneration includes
+  report construction, reference resolution, mock evaluation and commit.
+  Staging edits, setting up the evaluators and checking the recorded
+  reports and calls happen outside the measured interval.
 - [ ] Step 9 **[1]** — Write the public edit contract and worked replay,
   verify the source recording and full shared gate, and record commands,
   source and Estema revisions, timing evidence and report digest for

@@ -6,7 +6,15 @@ rust-version = "1.85"
 description = "Deterministic feature graph regeneration planning for parametric CAD"
 license = "MIT OR Apache-2.0"
 readme = "README.md"
-include = ["src/", "README.md", "LICENSE-*", "pyproject.toml", "estema.pyi"]
+include = [
+    "src/",
+    "README.md",
+    "LICENSE-*",
+    "pyproject.toml",
+    "estema.pyi",
+    "tests/fixtures/consumer_gate.json",
+    "tests/fixtures/consumer_replay.rs",
+]
 
 [workspace]
 members = ["crates/estema-check"]

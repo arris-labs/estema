@@ -647,6 +647,21 @@ impl<Id: Copy + Ord, Parameters, RefId, Output> Runtime<Id, Parameters, RefId, O
     where
         RefId: Clone,
     {
+        self.rebuild_impl(
+            evaluators,
+            #[cfg(test)]
+            || {},
+        )
+    }
+
+    fn rebuild_impl<Failure>(
+        &mut self,
+        evaluators: &mut Evaluators<'_, Id, Parameters, Output, Failure>,
+        #[cfg(test)] planning_finished: impl FnOnce(),
+    ) -> Result<RebuildReport<Id, RefId, Failure>, RebuildError<Id>>
+    where
+        RefId: Clone,
+    {
         let mut inactive: BTreeMap<_, _> = self
             .suppressed
             .iter()
@@ -684,6 +699,9 @@ impl<Id: Copy + Ord, Parameters, RefId, Output> Runtime<Id, Parameters, RefId, O
             .filter(|id| !inactive.contains_key(id) || roots.contains(id))
             .collect();
         let dirty: BTreeSet<_> = order.iter().copied().collect();
+        #[cfg(test)]
+        planning_finished();
+
         let mut statuses: BTreeMap<_, _> = self
             .results
             .iter()
@@ -886,5 +904,83 @@ impl<Id: Copy + Ord, Parameters, RefId, Output> Runtime<Id, Parameters, RefId, O
         self.results.extend(staged);
         self.revision = revision;
         Ok(report)
+    }
+}
+
+#[cfg(test)]
+#[path = "../tests/fixtures/consumer_replay.rs"]
+mod consumer_replay;
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, Instant};
+
+    use super::consumer_replay;
+
+    #[test]
+    #[ignore = "prints a local wall-clock baseline"]
+    fn consumer_gate_timing() {
+        const WARMUP: usize = 100;
+        const REPETITIONS: usize = 1_000;
+        let mut samples = [
+            ("approve_shared_diameter", Vec::new(), Vec::new()),
+            ("remove_copy_3", Vec::new(), Vec::new()),
+            ("repair_to_copy_1", Vec::new(), Vec::new()),
+            ("suppress_cut", Vec::new(), Vec::new()),
+        ];
+        let last = samples.last().unwrap().0;
+        let recording = serde_json::from_str(consumer_replay::RECORDING).unwrap();
+        // Check the ordinary entry point on the same recorded transitions.
+        consumer_replay::replay_through(last, |name, runtime, report| {
+            if samples.iter().any(|sample| sample.0 == name) {
+                println!(
+                    "{name}: {} features, calls {:?}",
+                    runtime.authored_order().len(),
+                    report.order,
+                );
+            }
+        });
+        for repetition in 0..WARMUP + REPETITIONS {
+            consumer_replay::replay_recording(
+                &recording,
+                last,
+                false,
+                |name, mock, runtime| {
+                    let Some((_, planning, regeneration)) =
+                        samples.iter_mut().find(|sample| sample.0 == name)
+                    else {
+                        return mock.rebuild(runtime);
+                    };
+                    let mut evaluators = mock.evaluators(runtime.revision());
+                    let start = Instant::now();
+                    let mut boundary = start;
+                    let report = runtime
+                        .rebuild_impl(&mut evaluators, || boundary = Instant::now())
+                        .unwrap();
+                    let end = Instant::now();
+                    if repetition >= WARMUP {
+                        planning.push(boundary - start);
+                        regeneration.push(end - boundary);
+                    }
+                    report
+                },
+                |_, _, _| {},
+            );
+        }
+
+        println!("{REPETITIONS} samples after {WARMUP} warm-up replays");
+        for (name, mut planning, mut regeneration) in samples {
+            let median_ns = |times: &mut [Duration]| {
+                assert_eq!(times.len(), REPETITIONS);
+                times.sort_unstable();
+                let middle = times.len() / 2;
+                (times[middle - 1].as_nanos() + times[middle].as_nanos()) / 2
+            };
+            println!(
+                "{name}: planning {} ns, regeneration {} ns (medians)",
+                median_ns(&mut planning),
+                median_ns(&mut regeneration),
+            );
+        }
     }
 }

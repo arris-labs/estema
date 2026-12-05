@@ -17,7 +17,7 @@ type CachedResult = runtime::CachedResult<u64, Output>;
 pub type Runtime = runtime::Runtime<u64, Parameters, u64, Output>;
 pub type Report = runtime::RebuildReport<u64, u64, Infallible>;
 
-const RECORDING: &str = include_str!("consumer_gate.json");
+pub const RECORDING: &str = include_str!("consumer_gate.json");
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Output {
@@ -68,8 +68,17 @@ pub struct Mock<'a> {
 
 impl Mock<'_> {
     pub fn rebuild(&self, runtime: &mut Runtime) -> Report {
+        runtime
+            .rebuild(&mut self.evaluators(runtime.revision()))
+            .unwrap()
+    }
+
+    pub fn evaluators(
+        &self,
+        revision: u64,
+    ) -> runtime::Evaluators<'_, u64, Parameters, Output, Infallible> {
         // The adapter uses successive allocations to make recycled pick handles detectable.
-        let base = (runtime.revision() + 1) * self.projection.lineage.entity_id_stride;
+        let base = (revision + 1) * self.projection.lineage.entity_id_stride;
         let mut evaluators: runtime::Evaluators<'_, u64, Parameters, Output, Infallible> =
             BTreeMap::new();
         for key in ["source", "pattern", "cut", "datum", "independent"] {
@@ -152,7 +161,7 @@ impl Mock<'_> {
                 }),
             );
         }
-        runtime.rebuild(&mut evaluators).unwrap()
+        evaluators
     }
 }
 
@@ -635,7 +644,13 @@ pub fn replay_through(
     check: impl FnMut(&str, &Runtime, &Report),
 ) -> Runtime {
     let fixture = serde_json::from_str(RECORDING).unwrap();
-    replay_recording(&fixture, last_transition, false, check)
+    replay_recording(
+        &fixture,
+        last_transition,
+        false,
+        |_, mock, runtime| mock.rebuild(runtime),
+        check,
+    )
 }
 
 #[allow(dead_code)] // Used by examples/report_parity.rs.
@@ -651,6 +666,7 @@ pub fn parity_reports(shuffled: bool) -> Value {
         &fixture,
         last["name"].as_str().unwrap(),
         shuffled,
+        |_, mock, runtime| mock.rebuild(runtime),
         |name, runtime, report| {
             reports.push(json!({"name": name, "report": report_json(runtime, report)}));
         },
@@ -662,10 +678,11 @@ pub fn parity_reports(shuffled: bool) -> Value {
     })
 }
 
-fn replay_recording(
+pub fn replay_recording(
     fixture: &Value,
     last_transition: &str,
     shuffled: bool,
+    mut rebuild: impl FnMut(&str, &Mock<'_>, &mut Runtime) -> Report,
     mut check: impl FnMut(&str, &Runtime, &Report),
 ) -> Runtime {
     let p: Projection = serde_json::from_value(fixture["projection"].clone()).unwrap();
@@ -811,7 +828,7 @@ fn replay_recording(
         }
 
         let pending_dirty_roots = runtime.dirty().clone();
-        let report = mock.rebuild(&mut runtime);
+        let report = rebuild(name, &mock, &mut runtime);
         let calls = mock.calls.take();
         assert_eq!(runtime.authored_graph(), expected_graph, "{name}");
         assert_report(
