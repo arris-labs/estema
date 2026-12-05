@@ -41,6 +41,9 @@ type CoreRuntime = core::Runtime<u64, Parameters, String, Py<PyAny>>;
 fn edit_error(error: core::EditError<u64>) -> PyErr {
     match error {
         core::EditError::Graph(error) => graph_error(error),
+        core::EditError::PositionOutOfBounds { index, len } => {
+            EditError::new_err(("position_out_of_bounds", index, len))
+        }
         core::EditError::OrderViolation {
             feature,
             dependency,

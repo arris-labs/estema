@@ -33,7 +33,7 @@ pub enum Output {
 }
 
 #[derive(Deserialize)]
-struct Projection {
+pub struct Projection {
     source_feature: u64,
     pattern_feature: u64,
     cut_feature: u64,
@@ -56,13 +56,13 @@ impl Lineage {
     }
 }
 
-struct Mock<'a> {
-    projection: &'a Projection,
-    calls: RefCell<Vec<u64>>,
+pub struct Mock<'a> {
+    pub projection: &'a Projection,
+    pub calls: RefCell<Vec<u64>>,
 }
 
 impl Mock<'_> {
-    fn rebuild(&self, runtime: &mut Runtime) -> Report {
+    pub fn rebuild(&self, runtime: &mut Runtime) -> Report {
         // The adapter uses successive allocations to make recycled pick handles detectable.
         let base = (runtime.revision() + 1) * self.projection.lineage.entity_id_stride;
         let mut evaluators: runtime::Evaluators<'_, u64, Parameters, Output, Infallible> =

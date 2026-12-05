@@ -28,6 +28,11 @@
   to the set of explicit edges schedules the feature and downstream
   dependents for rebuild. Graph or history order errors preserve pending
   edits and committed results.
+- Insert features with `Runtime::insert_feature` and move them with
+  `Runtime::reorder_feature` using zero-based authored positions. Moving a
+  feature preserves current cached results when activation stays the same.
+  Rust code that matches `EditError` exhaustively must handle
+  `EditError::PositionOutOfBounds`.
 - Stage feature suppression with `Runtime::set_suppressed` and read the authored
   flag with `Runtime::is_suppressed`. Rebuild commits retain inactive outputs for
   display through `Runtime::stale_result`. Rust code that matches

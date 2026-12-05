@@ -1,5 +1,6 @@
 //! Evaluate an authored feature graph and cache its committed results.
 
+use std::borrow::Borrow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
@@ -107,6 +108,11 @@ pub enum EvaluationError<Failure> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EditError<Id> {
     Graph(GraphError<Id>),
+    /// The zero-based position is outside the operation's range for this history length.
+    PositionOutOfBounds {
+        index: usize,
+        len: usize,
+    },
     /// The dependency does not precede the feature in authored order.
     OrderViolation {
         feature: Id,
@@ -231,16 +237,25 @@ impl<Id: Copy + Ord, Parameters, RefId, Output> Runtime<Id, Parameters, RefId, O
         features: impl IntoIterator<Item = Feature<Id, Parameters, RefId>>,
     ) -> Result<Self, EditError<Id>> {
         let features: Vec<_> = features.into_iter().collect();
+        Self::validate_ordered(&features)?;
+        let authored_order = features.iter().map(|feature| feature.id).collect();
+        Ok(Self::from_validated_features(features, authored_order))
+    }
+
+    fn validate_ordered(
+        features: &[impl Borrow<Feature<Id, Parameters, RefId>>],
+    ) -> Result<(), EditError<Id>> {
         regeneration_order(
             features
                 .iter()
+                .map(Borrow::borrow)
                 .map(|feature| (feature.id, feature.required_dependencies().collect())),
             [],
         )
         .map_err(EditError::Graph)?;
 
         let mut preceding = BTreeSet::new();
-        for feature in &features {
+        for feature in features.iter().map(Borrow::borrow) {
             if let Some(dependency) = feature
                 .required_dependencies()
                 .find(|dependency| !preceding.contains(dependency))
@@ -252,8 +267,7 @@ impl<Id: Copy + Ord, Parameters, RefId, Output> Runtime<Id, Parameters, RefId, O
             }
             preceding.insert(feature.id);
         }
-        let authored_order = features.iter().map(|feature| feature.id).collect();
-        Ok(Self::from_validated_features(features, authored_order))
+        Ok(())
     }
 
     /// Validate and load an authored graph at revision zero with empty result
@@ -370,7 +384,8 @@ impl<Id: Copy + Ord, Parameters, RefId, Output> Runtime<Id, Parameters, RefId, O
         Ok(())
     }
 
-    /// Roots marked by parameter or dependency edits or a prior failed or blocked run.
+    /// Roots marked by insertion, parameter or dependency edits, or a prior
+    /// failed or blocked run.
     /// The rebuild also considers pending activation changes and transitive dependents.
     pub fn dirty(&self) -> &BTreeSet<Id> {
         &self.dirty
@@ -401,6 +416,56 @@ impl<Id: Copy + Ord, Parameters, RefId, Output> Runtime<Id, Parameters, RefId, O
         resolve_reference(reference, recipe, |id| {
             self.current_result(id).map(|result| &result.record)
         })
+    }
+
+    /// Insert a feature at a zero-based position in authored order.
+    /// The current history length appends the feature. An accepted insertion
+    /// marks the new feature dirty and leaves the committed snapshot intact.
+    pub fn insert_feature(
+        &mut self,
+        index: usize,
+        feature: Feature<Id, Parameters, RefId>,
+    ) -> Result<(), EditError<Id>> {
+        let len = self.authored_order.len();
+        if index > len {
+            return Err(EditError::PositionOutOfBounds { index, len });
+        }
+        let mut candidate: Vec<_> = self
+            .authored_order
+            .iter()
+            .map(|id| &self.features[id])
+            .collect();
+        candidate.insert(index, &feature);
+        Self::validate_ordered(&candidate)?;
+
+        let id = feature.id;
+        self.features.insert(id, feature);
+        self.authored_order.insert(index, id);
+        self.dirty.insert(id);
+        Ok(())
+    }
+
+    /// Move an existing feature to its zero-based position in the final authored order.
+    /// The rollback marker stays on the same feature. Rebuild considers any
+    /// resulting activation changes.
+    pub fn reorder_feature(&mut self, id: Id, index: usize) -> Result<(), EditError<Id>> {
+        let len = self.authored_order.len();
+        if index >= len {
+            return Err(EditError::PositionOutOfBounds { index, len });
+        }
+        let previous = self
+            .authored_order
+            .iter()
+            .position(|&feature| feature == id)
+            .ok_or(EditError::Graph(GraphError::UnknownChange(id)))?;
+        let mut order = self.authored_order.clone();
+        order.remove(previous);
+        order.insert(index, id);
+        let candidate: Vec<_> = order.iter().map(|id| &self.features[id]).collect();
+        Self::validate_ordered(&candidate)?;
+
+        self.authored_order = order;
+        Ok(())
     }
 
     /// Replace a feature's parameters and mark it for evaluation if they changed.

@@ -106,7 +106,7 @@ and new recipe encoding for particular pieces of a split.
   adding the copy index to the next revision times the recorded stride.
   The checker accepts the runtime claims and rejects a different surviving
   floor and loss blamed on the cut.
-- [ ] Step 3 **[3]** — Add insertion and reorder to Rust. Insert feature
+- [x] Step 3 **[3]** — Add insertion and reorder to Rust. Insert feature
   95 and run only its evaluator. Move it across the pattern within the
   active prefix and retain current results. Exercise crossing the rollback
   marker and reject a move of the datum before its producer, including
@@ -114,6 +114,10 @@ and new recipe encoding for particular pieces of a split.
   unknown prerequisites. Check pending edits, the committed snapshot and
   dirty roots after invalid edits. Run `cargo test --locked --test consumer_gate`
   and `cargo clippy --locked --all-features --test consumer_gate -- -D warnings`.
+  Both checks passed. Insertion accepts `0..=len`. A move accepts `0..len`
+  in the final order and keeps the rollback marker attached to its feature.
+  The structural fixture uses the recorded edits after a first rebuild so
+  it can check committed revisions before reference replacement is available.
 - [ ] Step 4 **[3]** — Add removal of unused feature 95 to Rust. Save the
   pending removal, then commit it with zero dispatches, removing the feature
   from committed result lookup and reports while keeping other results
