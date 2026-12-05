@@ -1,0 +1,31 @@
+#!/bin/sh
+set -eu
+
+push_checks=$(mktemp -d)
+checkout="$push_checks/tree"
+cleanup() {
+    if test -d "$checkout"; then
+        git worktree remove --force "$checkout"
+    fi
+    rm -rf "$push_checks"
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+
+checked=' '
+while read -r local_ref local_sha remote_ref remote_sha; do
+    test "$local_ref" != '(delete)' || continue
+    tip=$(git rev-parse --verify "$local_sha^{commit}")
+    case "$checked" in
+        *" $tip "*) continue ;;
+    esac
+    git worktree add --quiet --detach "$checkout" "$tip"
+    if test -f "$checkout/tools/check.sh"; then
+        (cd "$checkout" && sh tools/check.sh) </dev/null
+    else
+        # The planner baseline predates the shared gate.
+        (cd "$checkout" && cargo test --locked) </dev/null
+    fi
+    git worktree remove --force "$checkout"
+    checked="$checked$tip "
+done
