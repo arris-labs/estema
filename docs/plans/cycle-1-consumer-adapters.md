@@ -49,6 +49,10 @@ capture, deletion and repair, and Cycle 2 consumer session replay.
   returned by the source script's `body` stage. Use that record to compare
   the role's output with the script's geometric selection. Seed the Laman
   circle at 17 mm so the radius constraint must move it in both builds.
+- Give each vase loft evaluation new edge IDs in Arris provenance order.
+  Compare the default graph bodies with the script and the edited fillet
+  with the fresh build using Arris Euler counts and a relative volume
+  tolerance of `1e-9`.
 
 ## Steps
 
@@ -66,7 +70,7 @@ capture, deletion and repair, and Cycle 2 consumer session replay.
   geometry, and confirm the Laman radius constraint yields a checked
   circle profile at 18 and 19 mm. Run the consumer command below with
   `-k vase_source`.
-- [ ] Step 2 **[2]** — Add the vase graph and replay to the same test
+- [x] Step 2 **[2]** — Add the vase graph and replay to the same test
   module. Feature 10 solves and extracts the base circle profile with
   stable sketch entity ID 7. Feature 20 uses those solved coordinates
   to build the base section of the ruled loft. Other sections retain the
