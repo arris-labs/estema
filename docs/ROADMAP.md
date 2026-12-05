@@ -23,6 +23,13 @@ checker tests and `tools/check.sh`. The [worked split](DATA-MODEL.md#split-and-l
 and [signature decision](adr/0002-split-signature.md) record the rule and
 fixture outcomes.
 
+Rust merged-lineage replay and independent checking were verified at
+`753a4cabeeb4f8c8ca7daca5413c829365ba6a71` with both focused
+`merged_lineage` tests and `tools/check.sh`. Formatting, Clippy, workspace
+tests and doctests, the wasm core build and the installed-wheel README
+example passed. The [worked merge](DATA-MODEL.md#merged-continuations)
+records both saved references resolving to edge 84.
+
 ### Acceptance fixture — comment on an earlier operation
 
 1. In the mock, sketch 10 defines a 10 mm diameter, pad 20 produces its
@@ -56,14 +63,14 @@ performs zero parameter writes and evaluator calls.
 
 | [Cycle 1 assertion](../SEED.md#6-core-features-and-acceptance) | Verified so far | Remaining evidence |
 | --- | --- | --- |
-| Incremental equivalence | Diameter, radius-only, pad-only and no-op call counts. Incremental and fresh builds agree for the moved rim and the unique split. Tied signatures and a deleted continuation block the fillet. | A merged-lineage fixture in which both references resolve to the merged edge. |
+| Incremental equivalence | Diameter, radius-only, pad-only and no-op call counts. Incremental and fresh builds agree for the moved rim, the unique split and the merge of two rims into edge 84. Tied signatures and a deleted continuation block the fillet. | — |
 | Partial results and edits | A failed pad blocks the fillet while the independent feature updates. The runtime exposes stale outputs, preserves the snapshot on interruption and retries. A disconnected cycle is rejected before dispatch. | Suppression, restoration, rollback and atomic rejection of a cyclic authored edit. |
-| Persistence and checking | Signed and legacy recipe round-trips. The independent checker rejects false winners on unique and tied splits, a corrupt candidate list, swapped candidates and incorrect loss blame. | Save and reload the authored graph, then reproduce the full sweep with fresh evaluators. |
+| Persistence and checking | Signed and legacy recipe round-trips. The independent checker rejects false winners on unique and tied splits, a corrupt candidate list, swapped candidates and incorrect loss blame. It verifies both merge claims and rejects corrupt claims, including a formerly resolved claim after removal of its origin row. | Save and reload the authored graph, then reproduce the full sweep with fresh evaluators. |
 | Runtime parity | Shuffled graph input in Rust, the wasm core build, and the 0.1.0 planner example in an installed Python wheel. | Python replay, native/wasm report digest parity and a weak-provenance adapter. |
 | Consumer adapters | Geometry-free test adapter. | Arris bolt-pattern wall tracking and a named corpus selection that consumes a Laman sketch. |
 
-Next, cover the merged-lineage case in the Rust sweep. Both original rim
-references must resolve to edge 84.
+Next, exercise suppression, restoration and rollback across the producer,
+and verify that a cyclic authored edit is rejected atomically.
 
 ## Cycle 2 — the consumer gate
 

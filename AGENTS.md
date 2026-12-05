@@ -28,6 +28,7 @@ kickoff decisions. Read §6 for cycle acceptance and §7 for stack constraints.
 
 The 0.1.0 regeneration planner and its Python binding are the shipped
 baseline. Cycle 1 Rust work implements historical pick capture, incremental
-rebuild, signature-based split replay and independent checking. The
+rebuild, signature-based split replay and independent checking. Rust
+fixtures also verify replay and checking when two rim lineages merge. The
 [roadmap](docs/ROADMAP.md#cycle-1--rebuild-a-referenced-fillet) tracks the
 remaining acceptance work.

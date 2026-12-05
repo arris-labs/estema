@@ -61,6 +61,29 @@ lost reference blocks the required fillet input. Replaying the pending
 comment against either head reports the caller's comment ID and performs
 zero parameter writes or evaluator calls. [Replay tests](../tests/first_referenced_fillet.rs)
 
+## Merged continuations
+
+At 12 mm, pad edges 91 and 92 each have one origin. The caller captures
+and round-trips the two recipes from the retained records, then gives
+fillet 30 a required named input and a distinct reference ID for each.
+The recipe for edge 91 follows sketch 10's `circle` role. The recipe for
+edge 92 follows its `other` role.
+
+At 14 mm, those roles bind to current sketch entities 13 and 15. Pad 20
+records both scoped origins with `Generated` outputs `[84, 84]` and
+`[84]`, respectively. Replay deduplicates each candidate list to `[84]`.
+Each claim keeps its caller ID and source role and resolves to edge 84 in
+pad 20's current result scope. Edge 84 has no signature. Edge 85 has the
+saved signature of edge 91 and descends from a different role. Fillet 30
+receives both named inputs in one call, with the same scoped edge.
+
+Removing the `other` origin row leaves `circle` resolved. The `other`
+reference reports loss at pad 20, with no candidates and the current
+scoped sketch entity 15 as its last match. The independent checker accepts
+both updated claims and rejects the former resolved claim for `other`.
+[Replay test](../tests/first_referenced_fillet.rs) ·
+[Checker test](../crates/estema-check/tests/first_referenced_fillet.rs)
+
 ## Planned representation
 
 Only the reference recipe has a Serde representation in this slice.
