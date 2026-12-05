@@ -22,6 +22,7 @@ name = "estema-check"
 version = "0.1.0"
 dependencies = [
  "estema",
+ "serde",
  "serde_json",
 ]
 

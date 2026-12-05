@@ -1,7 +1,9 @@
 import gc
+import json
 import weakref
 from collections import UserDict
 from dataclasses import dataclass
+from pathlib import Path
 
 import pytest
 
@@ -26,30 +28,56 @@ from estema import (
     RoleRef,
     Runtime,
     Signature,
+    capture_reference,
     regeneration_order,
 )
 
 
 FEATURES = [10, 20, 30, 40]
 RIM_SIGNATURE_SCHEMA = "pad.rim.centroid_x_um.v1"
+REPLAY = json.loads(
+    (Path(__file__).parent.parent / "fixtures" / "first_referenced_fillet.json").read_text(
+        encoding="utf-8"
+    )
+)
+
+# Ordered origin rows model the consumer's history, including duplicate outputs
+# and a face among split edges. They are independent of the expectation table.
+SKETCH_ROLES = {
+    10: {"circle": 7},
+    12: {"circle": 9, "other": 11},
+    14: {"circle": 13, "other": 15, "lookalike": 17},
+}
+SPLIT_ORIGINS = [(9, [82, 82, 86]), (11, [92]), (9, [83, 82])]
+PAD_HISTORY = {
+    (10, 6): ([(7, [70])], {70: 0}),
+    (10, 8): ([(7, [81])], {}),
+    (12, 8): ([(9, [91]), (11, [92])], {91: -200}),
+    (12, 9): ([(11, [92])], {92: 0}),
+    (12, 10): (SPLIT_ORIGINS, {82: 0, 83: 0}),
+    (12, 11): (SPLIT_ORIGINS, {82: -600, 83: 0}),
+    (14, 8): ([(13, [84, 84]), (15, [84]), (17, [85])], {85: -200}),
+}
 
 
-def graph():
+def graph(diameter=10, height=8, references=None):
+    if references is None:
+        references = {
+            "rim": NamedReference(
+                "fillet rim",
+                ReferenceRecipe(
+                    "edge", 20, RoleRef(10, "circle"), Signature(RIM_SIGNATURE_SCHEMA, 0)
+                ),
+            )
+        }
     return [
-        Feature(10, "sketch", {"diameter_mm": 10}),
-        Feature(20, "pad", {"height_mm": 8}, [10]),
+        Feature(10, "sketch", {"diameter_mm": diameter}),
+        Feature(20, "pad", {"height_mm": height}, [10]),
         Feature(
             30,
             "fillet",
             {"radius_mm": 1},
-            references={
-                "rim": NamedReference(
-                    "fillet rim",
-                    ReferenceRecipe(
-                        "edge", 20, RoleRef(10, "circle"), Signature(RIM_SIGNATURE_SCHEMA, 0)
-                    ),
-                )
-            },
+            references=references,
         ),
         Feature(40, "independent", {"size_mm": 5}),
     ]
@@ -59,6 +87,7 @@ def graph():
 class Output:
     parameters: dict
     rim: int | None = None
+    other_rim: int | None = None
 
 
 class Mock:
@@ -79,19 +108,19 @@ class Mock:
         calls, self.calls = self.calls, []
         return calls
 
-    def output(self, feature, parameters, rim=None):
-        output = Output(parameters, rim)
+    def output(self, feature, parameters, **rims):
+        output = Output(parameters, **rims)
         self.outputs[feature] = output
         return output
 
     def sketch(self, feature, parameters, inputs, upstream):
         self.calls.append(feature)
         assert not inputs and not upstream
-        entity = {10: 7, 12: 9}[parameters["diameter_mm"]]
+        roles = SKETCH_ROLES[parameters["diameter_mm"]]
         return EvaluationSuccess(
             self.output(feature, parameters),
-            inventory={entity: "sketch_entity"},
-            roles={"circle": entity},
+            inventory={entity: "sketch_entity" for entity in roles.values()},
+            roles=roles,
         )
 
     def pad(self, feature, parameters, inputs, upstream):
@@ -104,23 +133,33 @@ class Mock:
         assert sketch.output is self.outputs[10]
         diameter = sketch.output.parameters["diameter_mm"]
         height = parameters["height_mm"]
-        rim = {(10, 6): 70, (10, 8): 81, (12, 8): 91}[diameter, height]
-        origin = sketch.record.scope.entity(sketch.record.roles["circle"])
+        origins, signatures = PAD_HISTORY[diameter, height]
         return EvaluationSuccess(
             self.output(feature, {**sketch.output.parameters, **parameters}),
-            inventory={rim: "edge"},
-            generated=[Generated(origin, [rim])],
-            signatures={70: Signature(RIM_SIGNATURE_SCHEMA, 0)} if rim == 70 else None,
+            inventory={
+                entity: "face" if entity == 86 else "edge"
+                for _, outputs in origins
+                for entity in outputs
+            },
+            generated=[
+                Generated(sketch.record.scope.entity(origin), outputs)
+                for origin, outputs in origins
+            ],
+            signatures={
+                entity: Signature(RIM_SIGNATURE_SCHEMA, value)
+                for entity, value in signatures.items()
+            },
         )
 
     def fillet(self, feature, parameters, inputs, upstream):
         self.calls.append(feature)
-        assert list(inputs) == ["rim"] and list(upstream) == [10, 20]
+        assert "rim" in inputs and list(upstream) == [10, 20]
         pad = upstream[20]
-        rim = inputs["rim"]
         assert pad.output is self.outputs[20]
-        assert rim.result == pad.record.scope and pad.record.inventory[rim.entity] == "edge"
-        return EvaluationSuccess(self.output(feature, parameters, rim.entity))
+        for rim in inputs.values():
+            assert rim.result == pad.record.scope and pad.record.inventory[rim.entity] == "edge"
+        rims = {name: rim.entity for name, rim in inputs.items()}
+        return EvaluationSuccess(self.output(feature, parameters, **rims))
 
     def independent(self, feature, parameters, inputs, upstream):
         self.calls.append(feature)
@@ -141,6 +180,192 @@ def assert_current_snapshot(runtime, snapshot):
         assert current.output is result.output
 
 
+def retained_records(runtime):
+    return {feature: runtime.current_result(feature).record for feature in (10, 20)}
+
+
+def replay_state(runtime):
+    return runtime.revision, runtime.dirty, runtime.rollback_marker
+
+
+def assert_replay_report(runtime, report, variant, stale_fillet=None):
+    expected = variant["outcome"]
+    records = retained_records(runtime)
+    sketch, pad = records[10], records[20]
+    if expected["kind"] == "resolved":
+        outcome = ReferenceOutcome.Resolved(pad.scope.entity(expected["entity"]))
+    elif expected["kind"] == "ambiguous":
+        outcome = ReferenceOutcome.Ambiguous(expected["at"])
+    else:
+        assert expected["kind"] == "lost"
+        outcome = ReferenceOutcome.Lost(
+            expected["at"], sketch.scope.entity(expected["last_matched"])
+        )
+
+    sources = {"rim": ("fillet rim", "circle")}
+    if variant["name"] == "merged":
+        sources["other_rim"] = ("fillet other rim", "other")
+    assert set(report.references) == {30}
+    assert set(report.references[30]) == sources.keys()
+    for name, (reference, role) in sources.items():
+        claim = report.references[30][name]
+        assert claim.reference == reference
+        assert claim.producer == pad.scope
+        assert claim.source == RoleRef(10, role)
+        assert claim.candidates == variant["candidates"]
+        assert claim.outcome == outcome
+
+    assert list(report.statuses) == FEATURES
+    outputs = {}
+    for feature in FEATURES:
+        result = runtime.current_result(feature)
+        if feature == 30 and expected["kind"] != "resolved":
+            stale = runtime.stale_result(feature)
+            if stale_fillet is None:
+                assert stale is None
+            else:
+                assert stale.record == stale_fillet.record
+                assert stale.output is stale_fillet.output
+            stale_revision = None if stale is None else stale.record.scope.revision
+            assert report.statuses[feature] == FeatureStatus.Blocked(
+                stale_revision, BlockReason.UnresolvedReference("rim")
+            )
+            assert result is None
+        else:
+            scope = result.record.scope
+            assert scope.producer == feature
+            assert report.statuses[feature] == FeatureStatus.Current(scope.revision)
+            outputs[feature] = result.output
+    if 30 in outputs:
+        rims = dict.fromkeys(sources, expected["entity"])
+        assert outputs[30] == Output({"radius_mm": 1}, **rims)
+    return outputs
+
+
+def replay_comment(runtime, recipe):
+    claim = runtime.resolve("widen pad comment", recipe)
+    if isinstance(claim.outcome, ReferenceOutcome.Resolved):
+        assert claim.source == RoleRef(10, "circle")
+        feature = claim.source.feature
+        diameter = runtime.feature(feature).parameters["diameter_mm"]
+        runtime.set_parameters(feature, {"diameter_mm": diameter + 2})
+    return claim
+
+
+def replay_historical_pick(mock, adapters):
+    sketch, pad, fillet, independent = graph(height=6)
+    runtime = Runtime([independent, fillet, sketch, pad])
+    assert runtime.authored_order == FEATURES
+    assert_calls(mock, runtime.rebuild(adapters), FEATURES)
+    retained = retained_records(runtime)
+    pick = retained[20].scope.entity(REPLAY["historical_pick"])
+
+    runtime.set_parameters(20, {"height_mm": 8})
+    report = runtime.rebuild(adapters)
+    assert_calls(mock, report, [20, 30])
+
+    state = replay_state(runtime)
+    recipe = capture_reference(pick, retained)
+    saved = runtime.resolve("widen pad comment", recipe)
+    head_scope = runtime.current_result(20).record.scope
+    assert saved.reference == "widen pad comment"
+    assert saved.source == RoleRef(10, "circle")
+    assert saved.producer == head_scope
+    assert saved.candidates == [81]
+    assert saved.outcome == ReferenceOutcome.Resolved(head_scope.entity(81))
+    assert recipe == runtime.feature(30).references["rim"].recipe
+    assert replay_state(runtime) == state and mock.take_calls() == []
+    return runtime, report, recipe, saved
+
+
+def prepare_merge(mock, adapters):
+    producers = Runtime(graph(diameter=12)[:2])
+    assert_calls(mock, producers.rebuild(adapters), [10, 20])
+    retained = retained_records(producers)
+    references = {}
+    for key, reference, role, entity in [
+        ("rim", "fillet rim", "circle", 91),
+        ("other_rim", "fillet other rim", "other", 92),
+    ]:
+        recipe = capture_reference(retained[20].scope.entity(entity), retained)
+        assert recipe.source == RoleRef(10, role)
+        references[key] = NamedReference(reference, recipe)
+    assert mock.take_calls() == []
+    sketch, pad, fillet, independent = graph(diameter=12, references=references)
+    runtime = Runtime([independent, sketch, pad, fillet], ordered=True)
+    assert runtime.authored_order == [40, 10, 20, 30]
+    assert_calls(mock, runtime.rebuild(adapters), FEATURES)
+    assert runtime.current_result(30).output == Output({"radius_mm": 1}, 91, 92)
+    return runtime
+
+
+@pytest.mark.parametrize("variant", REPLAY["variants"], ids=lambda row: row["name"])
+def test_runtime_replay_sweep(variant):
+    name = variant["name"]
+    mock = Mock()
+    adapters = mock.evaluators()
+    stale_fillet = None
+
+    if name == "merged":
+        runtime = prepare_merge(mock, adapters)
+        independent_output = runtime.current_result(40).output
+        runtime.set_parameters(10, {"diameter_mm": variant["diameter_mm"]})
+        report = runtime.rebuild(adapters)
+    else:
+        runtime, report, recipe, saved = replay_historical_pick(mock, adapters)
+        independent_output = runtime.current_result(40).output
+        if name != "head":
+            assert replay_comment(runtime, recipe) == saved
+            assert runtime.feature(10).parameters == {"diameter_mm": 12}
+            assert mock.take_calls() == []
+            report = runtime.rebuild(adapters)
+            if variant["height_mm"] != 8:
+                assert_calls(mock, report, [10, 20, 30])
+                stale_fillet = runtime.current_result(30)
+                runtime.set_parameters(20, {"height_mm": variant["height_mm"]})
+                report = runtime.rebuild(adapters)
+
+    assert runtime.feature(10).parameters == {"diameter_mm": variant["diameter_mm"]}
+    assert runtime.feature(20).parameters == {"height_mm": variant["height_mm"]}
+    if name == "head":
+        assert report.order == variant["incremental_calls"]
+    else:
+        assert_calls(mock, report, variant["incremental_calls"])
+    assert runtime.current_result(40).output is independent_output
+    incremental = assert_replay_report(runtime, report, variant, stale_fillet)
+
+    if variant["outcome"]["kind"] != "resolved":
+        state = replay_state(runtime)
+        before = runtime.save()
+        comment = replay_comment(runtime, recipe)
+        claim = report.references[30]["rim"]
+        assert comment.reference == "widen pad comment"
+        assert (comment.producer, comment.source) == (claim.producer, claim.source)
+        assert (comment.candidates, comment.outcome) == (claim.candidates, claim.outcome)
+        assert replay_state(runtime) == state and runtime.save() == before
+        assert mock.take_calls() == []
+    if name == "lost":
+        pad = runtime.current_result(20).record
+        assert pad.inventory[92] == recipe.expected_kind
+        assert pad.signatures[92] == recipe.signature
+
+    record = runtime.save()
+    fresh = Runtime.load(record)
+    assert fresh.save() == record and fresh.authored_order == runtime.authored_order
+    assert fresh.revision == 0 and fresh.dirty == FEATURES
+    for feature in FEATURES:
+        assert fresh.current_result(feature) is None
+        assert fresh.stale_result(feature) is None
+    fresh_mock = Mock()
+    reloaded = fresh.rebuild(fresh_mock.evaluators())
+    assert_calls(fresh_mock, reloaded, variant["fresh_calls"])
+    outputs = assert_replay_report(fresh, reloaded, variant)
+    assert outputs == incremental
+    for feature, output in outputs.items():
+        assert output is not incremental[feature]
+        assert fresh.current_result(feature).record.scope == ResultScope(feature, 1)
+
+
 @pytest.fixture
 def built():
     runtime, mock = Runtime(graph()), Mock()
@@ -148,7 +373,7 @@ def built():
     return runtime, mock
 
 
-def test_runtime_dispatch_and_cache():
+def test_runtime_replay_dispatch_and_cache():
     sketch, pad, fillet, independent = graph()
     runtime = Runtime([independent, fillet, sketch, pad])
     assert runtime.authored_order == FEATURES
@@ -191,7 +416,7 @@ def test_runtime_dispatch_and_cache():
     assert runtime.current_result(30).output is current_fillet
 
 
-def test_runtime_failed_pad_keeps_independent_progress_and_retries(built):
+def test_runtime_replay_failed_pad_keeps_independent_progress_and_retries(built):
     runtime, mock = built
     old_pad, old_fillet = runtime.current_result(20), runtime.current_result(30)
     runtime.set_parameters(20, {"height_mm": 6})
@@ -229,7 +454,7 @@ def test_runtime_failed_pad_keeps_independent_progress_and_retries(built):
     "exit_mode",
     ["interrupt", "exception", "bad_return", "conversion_exception", "reentrant"],
 )
-def test_runtime_incomplete_run_preserves_snapshot_and_retries(built, exit_mode):
+def test_runtime_replay_incomplete_run_preserves_snapshot_and_retries(built, exit_mode):
     runtime, mock = built
     snapshot = {id: runtime.current_result(id) for id in FEATURES}
     runtime.set_parameters(10, {"diameter_mm": 12})
@@ -303,7 +528,7 @@ def test_runtime_reports_invalid_provenance_and_missing_evaluators(built):
     assert report.statuses[30].reason == BlockReason.Upstream([20])
 
 
-def test_runtime_authored_activation_and_atomic_edits():
+def test_runtime_replay_authored_activation_and_atomic_edits():
     sketch, pad, fillet, independent = graph()
     with pytest.raises(EditError) as raised:
         Runtime([independent, sketch, fillet, pad], ordered=True)
@@ -343,6 +568,7 @@ def test_runtime_authored_activation_and_atomic_edits():
         runtime.set_dependencies(40, [10])
     assert raised.value.args == ("order_violation", 40, 10)
     assert runtime.feature(10).dependencies == runtime.feature(40).dependencies == []
+    assert runtime.feature(20).dependencies == [10]
     assert runtime.revision == 4 and runtime.dirty == [40]
     assert runtime.rollback_marker == 10
     assert runtime.current_result(40).output is previous[40].output
@@ -419,7 +645,7 @@ def test_runtime_parameters_are_json_values_and_copied():
 
 
 @pytest.mark.parametrize("invalid", [-1, 2**64])
-def test_runtime_rejects_ids_outside_u64(built, invalid):
+def test_runtime_replay_rejects_ids_outside_u64(built, invalid):
     runtime, _ = built
     for use_id in [
         lambda: Feature(invalid, "x", None),

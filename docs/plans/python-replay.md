@@ -62,13 +62,18 @@ separate acceptance.
   presence in the installed distribution. Write
   `docs/adr/0005-python-runtime.md` and register it in the
   [ADR index](../adr/README.md). Run `tools/check-python.sh -k records`.
-- [ ] Step 3 **[2]** — Run the complete Python replay against a shared
+- [x] Step 3 **[2]** — Run the complete Python replay against a shared
   geometry-free expectation table consumed by the existing Rust fixture
   and the Python suite. Wire the installed-wheel runner into
   [tools/check.sh](../../tools/check.sh), reusing its isolated install and
   retaining the planner README smoke test. Run
   `cargo test --locked --workspace`, `tools/check-python.sh -k replay`,
   and `tools/check.sh`.
+
+The Rust persistence sweep and installed-wheel Python tests read the six
+variants in [the expectation table](../../tests/fixtures/first_referenced_fillet.json).
+Each language exercises its own mock evaluator. The Python runner executes
+the planner README example and pytest with one isolated wheel installation.
 
 ## Acceptance
 

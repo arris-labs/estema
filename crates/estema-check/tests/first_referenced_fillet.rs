@@ -6,17 +6,36 @@ use estema::reference::{
 };
 use estema::runtime::{BlockReason, FeatureStatus, RebuildReport};
 use estema_check::{CheckError, check_reference};
+use serde::Deserialize;
 
 // The core integration test also uses this adapter, including its retry helpers.
 #[allow(dead_code)]
 #[path = "../../../tests/fixtures/first_referenced_fillet.rs"]
 mod fixture;
 
-#[derive(Clone, Copy)]
+#[derive(Deserialize)]
+struct ReplayExpectations {
+    historical_pick: EntityId,
+    variants: Vec<ReplayVariant>,
+}
+
+#[derive(Deserialize)]
+struct ReplayVariant {
+    name: String,
+    diameter_mm: u32,
+    height_mm: u32,
+    incremental_calls: Vec<u64>,
+    fresh_calls: Vec<u64>,
+    candidates: Vec<EntityId>,
+    outcome: ReplayOutcome,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
 enum ReplayOutcome {
-    Resolved(EntityId),
-    Ambiguous,
-    Lost,
+    Resolved { entity: EntityId },
+    Ambiguous { at: u64 },
+    Lost { at: u64, last_matched: EntityId },
 }
 
 use ReplayOutcome::{Ambiguous, Lost, Resolved};
@@ -24,8 +43,7 @@ use ReplayOutcome::{Ambiguous, Lost, Resolved};
 fn assert_replay<RefId: AsRef<str> + Clone + Debug + Eq>(
     runtime: &fixture::Runtime<RefId>,
     report: &RebuildReport<u64, RefId, fixture::Failure>,
-    candidates: &[EntityId],
-    outcome: ReplayOutcome,
+    variant: &ReplayVariant,
     picks: &[(&str, &str, &str, EntityId)],
 ) -> [Option<fixture::Output>; 4] {
     let lookup = |id| runtime.current_result(id).map(|result| &result.record);
@@ -47,20 +65,15 @@ fn assert_replay<RefId: AsRef<str> + Clone + Debug + Eq>(
                     feature: 10,
                     role: role.into(),
                 },
-                candidates: candidates.to_vec(),
-                outcome: match outcome {
-                    Resolved(winner) => ReferenceOutcome::Resolved {
-                        entity: pad.scope.entity(winner),
+                candidates: variant.candidates.clone(),
+                outcome: match variant.outcome {
+                    Resolved { entity } => ReferenceOutcome::Resolved {
+                        entity: pad.scope.entity(entity),
                     },
-                    Ambiguous => ReferenceOutcome::Ambiguous { at: 20 },
-                    Lost => ReferenceOutcome::Lost {
-                        at: 20,
-                        last_matched: Some(
-                            lookup(10)
-                                .unwrap()
-                                .scope
-                                .entity(fixture::expected::LAST_ORIGIN),
-                        ),
+                    Ambiguous { at } => ReferenceOutcome::Ambiguous { at },
+                    Lost { at, last_matched } => ReferenceOutcome::Lost {
+                        at,
+                        last_matched: Some(lookup(10).unwrap().scope.entity(last_matched)),
                     },
                 },
             },
@@ -73,7 +86,7 @@ fn assert_replay<RefId: AsRef<str> + Clone + Debug + Eq>(
     }
 
     [10, 20, 30, 40].map(|id| {
-        if id == 30 && !matches!(outcome, Resolved(_)) {
+        if id == 30 && !matches!(variant.outcome, Resolved { .. }) {
             assert!(runtime.current_result(id).is_none());
             assert_eq!(
                 report.statuses[&id],
@@ -139,43 +152,27 @@ fn check_corrupt_replay(runtime: &fixture::Runtime<String>, claim: &ReferenceRep
 fn persistence_replay_reproduces_the_referenced_fillet_sweep() {
     use fixture::expected::*;
 
+    let expectations: ReplayExpectations = serde_json::from_str(include_str!(
+        "../../../tests/fixtures/first_referenced_fillet.json"
+    ))
+    .unwrap();
     let recipe = fixture::capture_historical_recipe();
+    assert_eq!(expectations.historical_pick, HISTORICAL_PICK);
     let original_pick = [(
         "rim",
         fixture::FILLET_REFERENCE,
         fixture::SKETCH_CIRCLE,
-        HISTORICAL_PICK,
+        expectations.historical_pick,
     )];
+    let edited_variant = expectations
+        .variants
+        .iter()
+        .find(|variant| variant.name == "edited")
+        .unwrap();
 
-    for (name, variant, candidates, outcome) in [
-        (
-            "moved rim",
-            fixture::HEAD,
-            &[HEAD_WINNER][..],
-            Resolved(HEAD_WINNER),
-        ),
-        (
-            "diameter edit",
-            fixture::EDITED,
-            &[EDITED_WINNER],
-            Resolved(EDITED_WINNER),
-        ),
-        (
-            "unique split",
-            fixture::UNIQUE_SPLIT,
-            SPLIT_CANDIDATES,
-            Resolved(SPLIT_WINNER),
-        ),
-        ("tied split", fixture::SPLIT, SPLIT_CANDIDATES, Ambiguous),
-        (
-            "merged lineages",
-            fixture::MERGED,
-            &[MERGED_WINNER],
-            Resolved(MERGED_WINNER),
-        ),
-        ("deleted continuation", fixture::LOST, &[], Lost),
-    ] {
-        let merged = variant.id == fixture::MERGED.id;
+    for variant in &expectations.variants {
+        let name = &variant.name;
+        let merged = name == "merged";
         let picks: &[_] = if merged {
             &fixture::MERGE_PICKS
         } else {
@@ -195,19 +192,24 @@ fn persistence_replay_reproduces_the_referenced_fillet_sweep() {
                 let mut runtime = fixture::Runtime::new(graph).unwrap();
                 let mut evaluators = mock.evaluators();
                 runtime.rebuild(&mut evaluators).unwrap();
+                assert_eq!(mock.take_calls(), FIRST_BUILD_CALLS, "{name}");
                 fixture::set_parameter(&mut runtime, 20, "height_mm", fixture::HEAD.height_mm);
                 let mut report = runtime.rebuild(&mut evaluators).unwrap();
                 if variant.diameter_mm != fixture::HEAD.diameter_mm {
+                    assert_eq!(mock.take_calls(), PAD_HEIGHT_CALLS, "{name}");
                     fixture::set_parameter(&mut runtime, 10, "diameter_mm", variant.diameter_mm);
                     report = runtime.rebuild(&mut evaluators).unwrap();
                 }
                 if variant.height_mm != fixture::HEAD.height_mm {
+                    assert_eq!(mock.take_calls(), DIAMETER_CALLS, "{name}");
                     fixture::set_parameter(&mut runtime, 20, "height_mm", variant.height_mm);
                     report = runtime.rebuild(&mut evaluators).unwrap();
                 }
+                assert_eq!(mock.take_calls(), variant.incremental_calls, "{name}");
                 (runtime, report)
             };
-            let outputs = assert_replay(&runtime, &report, candidates, outcome, picks);
+            assert_eq!(report.order, variant.incremental_calls, "{name}");
+            let outputs = assert_replay(&runtime, &report, variant, picks);
             (
                 serde_json::to_string(&runtime.authored_graph()).unwrap(),
                 outputs,
@@ -225,15 +227,10 @@ fn persistence_replay_reproduces_the_referenced_fillet_sweep() {
         let mock = fixture::Mock::default();
         let mut evaluators = mock.evaluators();
         let report = runtime.rebuild(&mut evaluators).unwrap();
-        let calls = if matches!(outcome, Resolved(_)) {
-            FIRST_BUILD_CALLS
-        } else {
-            &[10, 20, 40]
-        };
-        assert_eq!(report.order, calls, "{name}");
-        assert_eq!(mock.take_calls(), calls, "{name}");
+        assert_eq!(report.order, variant.fresh_calls, "{name}");
+        assert_eq!(mock.take_calls(), variant.fresh_calls, "{name}");
         assert_eq!(
-            assert_replay(&runtime, &report, candidates, outcome, picks),
+            assert_replay(&runtime, &report, variant, picks),
             incremental_outputs,
             "{name}"
         );
@@ -247,7 +244,7 @@ fn persistence_replay_reproduces_the_referenced_fillet_sweep() {
         if !merged {
             assert_eq!(saved_recipe, recipe, "{name}");
         }
-        if matches!(outcome, Lost) {
+        if matches!(variant.outcome, Lost { .. }) {
             let pad = &runtime.current_result(20).unwrap().record;
             assert_eq!(pad.inventory[&UNRELATED_EDGE], recipe.expected_kind);
             assert_eq!(
@@ -255,7 +252,7 @@ fn persistence_replay_reproduces_the_referenced_fillet_sweep() {
                 recipe.signature.as_ref()
             );
         }
-        if variant.id == fixture::HEAD.id || !matches!(outcome, Resolved(_)) {
+        if name == "head" || !matches!(variant.outcome, Resolved { .. }) {
             let parameters = runtime.feature(10).unwrap().parameters.clone();
             let dirty = runtime.dirty().clone();
             let comment = fixture::apply_widen_comment(&mut runtime, &saved_recipe);
@@ -272,7 +269,7 @@ fn persistence_replay_reproduces_the_referenced_fillet_sweep() {
             );
             assert_eq!(mock.take_calls(), NO_OP_CALLS, "{name}");
 
-            if variant.id == fixture::HEAD.id {
+            if name == "head" {
                 assert_eq!(runtime.feature(10).unwrap().parameters["diameter_mm"], 12);
                 let independent = runtime.current_result(40).unwrap().clone();
                 let edited = runtime.rebuild(&mut evaluators).unwrap();
@@ -280,13 +277,7 @@ fn persistence_replay_reproduces_the_referenced_fillet_sweep() {
                 assert_eq!(edited.dirty, [10, 20, 30].into());
                 assert_eq!(mock.take_calls(), DIAMETER_CALLS);
                 assert_eq!(runtime.current_result(40), Some(&independent));
-                assert_replay(
-                    &runtime,
-                    &edited,
-                    &[EDITED_WINNER],
-                    Resolved(EDITED_WINNER),
-                    picks,
-                );
+                assert_replay(&runtime, &edited, edited_variant, picks);
             } else {
                 assert_eq!(
                     runtime.feature(10).unwrap().parameters,

@@ -1,0 +1,59 @@
+{
+  "historical_pick": 70,
+  "variants": [
+    {
+      "name": "head",
+      "diameter_mm": 10,
+      "height_mm": 8,
+      "incremental_calls": [20, 30],
+      "fresh_calls": [10, 20, 30, 40],
+      "candidates": [81],
+      "outcome": {"kind": "resolved", "entity": 81}
+    },
+    {
+      "name": "edited",
+      "diameter_mm": 12,
+      "height_mm": 8,
+      "incremental_calls": [10, 20, 30],
+      "fresh_calls": [10, 20, 30, 40],
+      "candidates": [91],
+      "outcome": {"kind": "resolved", "entity": 91}
+    },
+    {
+      "name": "unique_split",
+      "diameter_mm": 12,
+      "height_mm": 11,
+      "incremental_calls": [20, 30],
+      "fresh_calls": [10, 20, 30, 40],
+      "candidates": [82, 83],
+      "outcome": {"kind": "resolved", "entity": 83}
+    },
+    {
+      "name": "tied_split",
+      "diameter_mm": 12,
+      "height_mm": 10,
+      "incremental_calls": [20],
+      "fresh_calls": [10, 20, 40],
+      "candidates": [82, 83],
+      "outcome": {"kind": "ambiguous", "at": 20}
+    },
+    {
+      "name": "merged",
+      "diameter_mm": 14,
+      "height_mm": 8,
+      "incremental_calls": [10, 20, 30],
+      "fresh_calls": [10, 20, 30, 40],
+      "candidates": [84],
+      "outcome": {"kind": "resolved", "entity": 84}
+    },
+    {
+      "name": "lost",
+      "diameter_mm": 12,
+      "height_mm": 9,
+      "incremental_calls": [20],
+      "fresh_calls": [10, 20, 40],
+      "candidates": [],
+      "outcome": {"kind": "lost", "at": 20, "last_matched": 9}
+    }
+  ]
+}

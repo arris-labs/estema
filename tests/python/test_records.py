@@ -250,7 +250,7 @@ def test_records_save_pending_graph_and_bind_fresh_evaluators():
     assert fresh.current_result(30).output == {"signed": 81, "unsigned": 81}
 
 
-def test_records_load_rejects_invalid_json_versions_and_graphs():
+def test_records_replay_load_rejects_invalid_json_versions_and_graphs():
     wire = json.loads(
         Runtime([Feature(10, "a", None), Feature(20, "b", None, [10])]).save()
     )

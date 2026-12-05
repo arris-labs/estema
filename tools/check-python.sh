@@ -11,5 +11,13 @@ uv build --wheel --out-dir "$check_dir"
 uv venv "$check_dir/venv"
 uv pip install --python "$check_dir/venv/bin/python" "$check_dir"/*.whl pytest
 
+# Execute the README example using the same installed wheel as pytest.
+awk '
+    /^```python$/ { example = 1; next }
+    example && /^```$/ { exit }
+    example { print }
+' README.md > "$check_dir/example.py"
+test -s "$check_dir/example.py"
 cd "$check_dir"
+venv/bin/python -IB example.py
 venv/bin/python -IB -m pytest -p no:cacheprovider --import-mode=importlib "$repo_dir/tests/python" "$@"
