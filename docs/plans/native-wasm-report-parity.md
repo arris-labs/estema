@@ -30,7 +30,7 @@ reference claims with result scopes, and typed statuses with revisions.
 
 - [x] Step 1 **[2]** — Implement the replay and canonical report example.
   Run it on native and wasm32-wasip1 and compare its output.
-- [ ] Step 2 **[1]** — Add the digest comparison to the local gate with a
+- [x] Step 2 **[1]** — Add the digest comparison to the local gate with a
   report diff on mismatch. Run the standalone parity script and full gate.
 
 ## Acceptance
