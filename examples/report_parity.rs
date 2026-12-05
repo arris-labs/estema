@@ -3,6 +3,9 @@ use estema::runtime::{BlockReason, FeatureFailure, FeatureStatus, RebuildReport}
 use serde_json::{Value, json};
 
 #[allow(dead_code)]
+#[path = "../tests/fixtures/consumer_replay.rs"]
+mod consumer_replay;
+#[allow(dead_code)]
 #[path = "../tests/fixtures/first_referenced_fillet.rs"]
 mod fixture;
 #[path = "../tests/fixtures/fillet_replay.rs"]
@@ -49,6 +52,7 @@ fn sweep(variants: &[replay::ReplayVariant], shuffled: bool) -> Value {
         .unwrap();
     cases.push(reversed_split(edited, tied_split, shuffled));
     cases.push(failed_pad(shuffled));
+    cases.push(consumer_replay::parity_reports(shuffled));
     json!(cases)
 }
 

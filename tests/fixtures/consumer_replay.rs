@@ -17,6 +17,8 @@ type CachedResult = runtime::CachedResult<u64, Output>;
 pub type Runtime = runtime::Runtime<u64, Parameters, u64, Output>;
 pub type Report = runtime::RebuildReport<u64, u64, Infallible>;
 
+const RECORDING: &str = include_str!("consumer_gate.json");
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Output {
     Source {
@@ -371,33 +373,38 @@ pub fn assert_report(
     expected: &Value,
 ) {
     assert_eq!(report.order, calls, "{name}");
-    let authored = runtime.authored_graph();
+    for (id, status) in &report.statuses {
+        match status {
+            FeatureStatus::Current { revision } => {
+                let current = runtime.current_result(*id).unwrap();
+                assert_eq!(current.record.scope.revision, *revision, "{name}");
+                assert!(runtime.stale_result(*id).is_none(), "{name}");
+            }
+            FeatureStatus::Blocked { stale_revision, .. }
+            | FeatureStatus::Suppressed { stale_revision }
+            | FeatureStatus::BeyondRollback { stale_revision } => {
+                assert!(runtime.current_result(*id).is_none(), "{name}");
+                assert_eq!(
+                    runtime
+                        .stale_result(*id)
+                        .map(|result| result.record.scope.revision),
+                    *stale_revision,
+                    "{name}"
+                );
+            }
+            _ => panic!("unexpected consumer replay status {status:?}"),
+        }
+    }
+    let mut actual = report_json(runtime, report);
+    actual["pending_dirty_roots"] = json!(pending_dirty_roots);
+    assert_eq!(&actual, expected, "{name}");
+}
+
+fn report_json(runtime: &Runtime, report: &Report) -> Value {
     let statuses: BTreeMap<_, _> = report
         .statuses
         .iter()
-        .map(|(id, status)| {
-            match status {
-                FeatureStatus::Current { revision } => {
-                    let current = runtime.current_result(*id).unwrap();
-                    assert_eq!(current.record.scope.revision, *revision, "{name}");
-                    assert!(runtime.stale_result(*id).is_none(), "{name}");
-                }
-                FeatureStatus::Blocked { stale_revision, .. }
-                | FeatureStatus::Suppressed { stale_revision }
-                | FeatureStatus::BeyondRollback { stale_revision } => {
-                    assert!(runtime.current_result(*id).is_none(), "{name}");
-                    assert_eq!(
-                        runtime
-                            .stale_result(*id)
-                            .map(|result| result.record.scope.revision),
-                        *stale_revision,
-                        "{name}"
-                    );
-                }
-                _ => panic!("unexpected consumer replay status {status:?}"),
-            }
-            (id, status_json(status))
-        })
+        .map(|(id, status)| (id, status_json(status)))
         .collect();
     let claims: Vec<_> = report
         .references
@@ -425,22 +432,17 @@ pub fn assert_report(
             })
         })
         .collect();
-    assert_eq!(
-        &json!({
-            "revision": runtime.revision(),
-            "authored_order": runtime.authored_order(),
-            "rollback_marker": runtime.rollback_marker(),
-            "suppressed": authored.suppressed,
-            "pending_dirty_roots": pending_dirty_roots,
-            "dirty_roots": runtime.dirty(),
-            "affected": report.dirty,
-            "calls": calls,
-            "statuses": statuses,
-            "claims": claims,
-        }),
-        expected,
-        "{name}"
-    );
+    json!({
+        "revision": runtime.revision(),
+        "authored_order": runtime.authored_order(),
+        "rollback_marker": runtime.rollback_marker(),
+        "suppressed": runtime.authored_graph().suppressed,
+        "dirty_roots": runtime.dirty(),
+        "affected": report.dirty,
+        "calls": report.order,
+        "statuses": statuses,
+        "claims": claims,
+    })
 }
 
 pub fn result_views(
@@ -563,7 +565,7 @@ fn normalize_result(result: &CachedResult, stride: u64) -> CachedResult {
 fn check_fresh_reload(
     runtime: &Runtime,
     mock: &Mock<'_>,
-    check: &impl Fn(&str, &Runtime, &Report),
+    check: &mut impl FnMut(&str, &Runtime, &Report),
 ) {
     let p = mock.projection;
     let graph = runtime.authored_graph();
@@ -628,13 +630,61 @@ fn check_fresh_reload(
     check("fresh_reload", &fresh, &report);
 }
 
-pub fn replay_through(last_transition: &str, check: impl Fn(&str, &Runtime, &Report)) -> Runtime {
-    let fixture: Value = serde_json::from_str(include_str!("consumer_gate.json")).unwrap();
+pub fn replay_through(
+    last_transition: &str,
+    check: impl FnMut(&str, &Runtime, &Report),
+) -> Runtime {
+    let fixture = serde_json::from_str(RECORDING).unwrap();
+    replay_recording(&fixture, last_transition, false, check)
+}
+
+#[allow(dead_code)] // Used by examples/report_parity.rs.
+pub fn parity_reports(shuffled: bool) -> Value {
+    let fixture: Value = serde_json::from_str(RECORDING).unwrap();
+    let last = fixture["portable"]["transitions"]
+        .as_array()
+        .unwrap()
+        .last()
+        .unwrap();
+    let mut reports = Vec::new();
+    replay_recording(
+        &fixture,
+        last["name"].as_str().unwrap(),
+        shuffled,
+        |name, runtime, report| {
+            reports.push(json!({"name": name, "report": report_json(runtime, report)}));
+        },
+    );
+    json!({
+        "name": "consumer_gate",
+        "source_revision": fixture["source"]["revision"],
+        "reports": reports,
+    })
+}
+
+fn replay_recording(
+    fixture: &Value,
+    last_transition: &str,
+    shuffled: bool,
+    mut check: impl FnMut(&str, &Runtime, &Report),
+) -> Runtime {
     let p: Projection = serde_json::from_value(fixture["projection"].clone()).unwrap();
     let portable = &fixture["portable"];
-    let features: Vec<Feature> = serde_json::from_value(portable["features"].clone()).unwrap();
+    let mut features: Vec<Feature> = serde_json::from_value(portable["features"].clone()).unwrap();
     let inserted: Feature = serde_json::from_value(portable["inserted_feature"].clone()).unwrap();
-    let mut runtime = Runtime::new_ordered(features).unwrap();
+    let mut runtime = if shuffled {
+        let authored_order: Vec<_> = features.iter().map(|feature| feature.id).collect();
+        features.rotate_left(2);
+        let mut runtime = Runtime::new(features).unwrap();
+        // The unordered constructor chooses a schedule. Restore the source
+        // history before replaying any edits or evaluating any features.
+        for (index, id) in authored_order.into_iter().enumerate() {
+            runtime.reorder_feature(id, index).unwrap();
+        }
+        runtime
+    } else {
+        Runtime::new_ordered(features).unwrap()
+    };
     let mut ids = runtime.authored_order().to_vec();
     ids.push(inserted.id);
     let mock = Mock {
@@ -735,7 +785,7 @@ pub fn replay_through(last_transition: &str, check: impl Fn(&str, &Runtime, &Rep
                     .apply_edit(&mut runtime, &p, &inserted, &mut expected_graph)
                     .unwrap();
             }
-            Action::SaveReload => check_fresh_reload(&runtime, &mock, &check),
+            Action::SaveReload => check_fresh_reload(&runtime, &mock, &mut check),
             edit => edit
                 .apply_edit(&mut runtime, &p, &inserted, &mut expected_graph)
                 .unwrap(),
@@ -888,6 +938,7 @@ pub fn replay_through(last_transition: &str, check: impl Fn(&str, &Runtime, &Rep
             );
             assert_eq!(runtime.authored_graph(), expected_graph);
             assert_eq!(result_views(&runtime, &ids), before);
+            check("unchanged_recipe", &runtime, &report);
         }
         if name == last_transition {
             if transition == portable.last().unwrap() {

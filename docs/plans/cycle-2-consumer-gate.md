@@ -154,12 +154,19 @@ and new recipe encoding for particular pieces of a split.
   suite passed 32. The replay uses the existing Python string form
   `"403"` for caller reference ID 403. Python garbage collection visits
   every committed output, including outputs of pending removals.
-- [ ] Step 7 **[2]** — Add the portable Rust replay reports to the existing
+- [x] Step 7 **[2]** — Add the portable Rust replay reports to the existing
   parity example. Emit stable feature and reference IDs, ordered candidates,
   statuses and dispatch order for each edit. Check that ordered and shuffled
   source storage yield the same reports when the authored history is the
   same. Run `tools/check-report-parity.sh` and record the full report
   digest with the source record revision.
+  The parity example checks all 18 recorded transitions, the fresh reload
+  and the unchanged recipe. The shuffled run restores the recorded authored
+  order before its first rebuild. Both Rust replay targets and Clippy on the
+  parity example and runtime replay passed. For ArriX source revision
+  `72b6d4495e48f9fbb0e2962377d05734237c109d`, the full native and Wasm
+  report SHA-256 is
+  `fe12dcf6fca8cba2c7db5564c0de6fb828caf3d2f8ba300c5935c3e87250c31b`.
 - [ ] Step 8 **[2]** — Measure planning and regeneration on the recorded
   graph. Use a dev-only timing entry point around the existing runtime
   phases. Measure validation, activation and affected-order construction
