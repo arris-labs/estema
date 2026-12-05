@@ -38,11 +38,15 @@ impl<Id: Copy + Ord, Parameters, RefId> Feature<Id, Parameters, RefId> {
     }
 
     fn reference_dependencies(&self) -> impl Iterator<Item = Id> + '_ {
-        self.references.values().flat_map(|input| {
-            let ReferencePath::GeneratedFromRole { source } = &input.recipe.path;
-            [input.recipe.producer, source.feature]
-        })
+        self.references
+            .values()
+            .flat_map(|input| recipe_dependencies(&input.recipe))
     }
+}
+
+fn recipe_dependencies<Id: Copy>(recipe: &ReferenceRecipe<Id>) -> [Id; 2] {
+    let ReferencePath::GeneratedFromRole { source } = &recipe.path;
+    [recipe.producer, source.feature]
 }
 
 const AUTHORED_GRAPH_VERSION: u32 = 1;
@@ -121,6 +125,11 @@ pub enum EditError<Id> {
     /// Move the rollback marker before removing the feature it selects.
     RollbackMarker {
         feature: Id,
+    },
+    /// The feature does not have a named input with this key.
+    UnknownReference {
+        feature: Id,
+        name: String,
     },
 }
 
@@ -250,27 +259,32 @@ impl<Id: Copy + Ord, Parameters, RefId, Output> Runtime<Id, Parameters, RefId, O
     fn validate_ordered(
         features: &[impl Borrow<Feature<Id, Parameters, RefId>>],
     ) -> Result<(), EditError<Id>> {
+        Self::validate_ordered_dependencies(features.iter().map(|feature| {
+            let feature = feature.borrow();
+            (feature.id, feature.required_dependencies())
+        }))
+    }
+
+    fn validate_ordered_dependencies<Dependencies: Iterator<Item = Id>>(
+        dependencies: impl Iterator<Item = (Id, Dependencies)> + Clone,
+    ) -> Result<(), EditError<Id>> {
         regeneration_order(
-            features
-                .iter()
-                .map(Borrow::borrow)
-                .map(|feature| (feature.id, feature.required_dependencies().collect())),
+            dependencies
+                .clone()
+                .map(|(id, required)| (id, required.collect())),
             [],
         )
         .map_err(EditError::Graph)?;
 
         let mut preceding = BTreeSet::new();
-        for feature in features.iter().map(Borrow::borrow) {
-            if let Some(dependency) = feature
-                .required_dependencies()
-                .find(|dependency| !preceding.contains(dependency))
-            {
+        for (feature, mut required) in dependencies {
+            if let Some(dependency) = required.find(|dependency| !preceding.contains(dependency)) {
                 return Err(EditError::OrderViolation {
-                    feature: feature.id,
+                    feature,
                     dependency,
                 });
             }
-            preceding.insert(feature.id);
+            preceding.insert(feature);
         }
         Ok(())
     }
@@ -514,6 +528,55 @@ impl<Id: Copy + Ord, Parameters, RefId, Output> Runtime<Id, Parameters, RefId, O
             feature.parameters = parameters;
             self.dirty.insert(id);
         }
+        Ok(())
+    }
+
+    /// Replace the recipe of an existing named input, preserving its caller ID.
+    ///
+    /// A changed recipe must keep the graph and authored order valid. It marks
+    /// the feature dirty and leaves the committed snapshot intact until rebuild.
+    /// Submitting the same recipe leaves pending edits unchanged.
+    pub fn set_reference(
+        &mut self,
+        id: Id,
+        name: &str,
+        recipe: ReferenceRecipe<Id>,
+    ) -> Result<(), EditError<Id>> {
+        let missing_reference = || EditError::UnknownReference {
+            feature: id,
+            name: name.into(),
+        };
+        let feature = self
+            .features
+            .get(&id)
+            .ok_or(EditError::Graph(GraphError::UnknownChange(id)))?;
+        let input = feature.references.get(name).ok_or_else(missing_reference)?;
+        if input.recipe == recipe {
+            return Ok(());
+        }
+
+        Self::validate_ordered_dependencies(self.authored_order.iter().map(|&feature_id| {
+            let feature = &self.features[&feature_id];
+            let replacement = &recipe;
+            let references = feature.references.iter().flat_map(move |(key, input)| {
+                let recipe = if feature_id == id && key == name {
+                    replacement
+                } else {
+                    &input.recipe
+                };
+                recipe_dependencies(recipe)
+            });
+            let required = feature.dependencies.iter().copied().chain(references);
+            (feature_id, required)
+        }))?;
+
+        let input = self
+            .features
+            .get_mut(&id)
+            .and_then(|feature| feature.references.get_mut(name))
+            .ok_or_else(missing_reference)?;
+        input.recipe = recipe;
+        self.dirty.insert(id);
         Ok(())
     }
 

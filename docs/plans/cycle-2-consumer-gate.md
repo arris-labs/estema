@@ -130,7 +130,7 @@ and new recipe encoding for particular pieces of a split.
   The focused replay, all-feature Clippy for that target, and all-feature
   workspace tests passed. A removal-only commit keeps the result revision.
   Reinserting the same ID before commit starts a new result history for it.
-- [ ] Step 5 **[3]** — Add Rust named-reference replacement and finish the
+- [x] Step 5 **[3]** — Add Rust named-reference replacement and finish the
   structural and activation replay. Capture copy 1 at the current revision
   and replace the datum's existing input recipe. Preserve its reference
   ID and check the recorded loss followed by the resolved claim. Rebuild
@@ -138,6 +138,12 @@ and new recipe encoding for particular pieces of a split.
   fresh reload. Check equal-recipe no-op, invalid prerequisites, dependency
   changes that affect ordering, and suppression and rollback of 30 across
   the producer. Run both Rust replay commands from step 2.
+  Both replays, Clippy on both targets and the all-feature workspace
+  tests passed. A changed recipe stages the consumer as a dirty root even
+  when its implied edges stay the same. An unknown input returns
+  `EditError::UnknownReference { feature, name }`. Reload comparison
+  keeps the authored graph and lineage and accounts for the fresh run's
+  result revisions and entity allocations.
 - [ ] Step 6 **[2]** — Bind the four operations in Python and update
   `estema.pyi`. Exercise the same recording with installed-wheel tests
   in `tests/python/test_consumer_gate.py`. Check the same affected features,

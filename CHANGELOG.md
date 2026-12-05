@@ -28,6 +28,11 @@
   to the set of explicit edges schedules the feature and downstream
   dependents for rebuild. Graph or history order errors preserve pending
   edits and committed results.
+- Replace an existing named input's recipe with `Runtime::set_reference`.
+  The input keeps its name and caller reference ID. A changed recipe
+  stages a rebuild of its feature and downstream dependents after graph
+  and authored order validation. Rust code that matches `EditError`
+  exhaustively must handle `EditError::UnknownReference`.
 - Insert features with `Runtime::insert_feature` and move them with
   `Runtime::reorder_feature` using zero-based authored positions. Moving a
   feature preserves current cached results when activation stays the same.

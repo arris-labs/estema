@@ -51,6 +51,9 @@ fn edit_error(error: core::EditError<u64>) -> PyErr {
         core::EditError::RollbackMarker { feature } => {
             EditError::new_err(("rollback_marker", feature))
         }
+        core::EditError::UnknownReference { feature, name } => {
+            EditError::new_err(("unknown_reference", feature, name))
+        }
     }
 }
 
