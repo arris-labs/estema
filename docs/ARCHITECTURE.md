@@ -94,8 +94,19 @@ replay expectations with their own test evaluators. [Binding source](../src/pyth
 [Python runtime contract](adr/0005-python-runtime.md) ·
 [Replay expectations](../tests/fixtures/first_referenced_fillet.json)
 
+## Native and Wasm replay verification
+
+The gate builds the core for `wasm32-unknown-unknown`. A development-only
+Cargo example runs the shared fillet sweep on native Rust and on
+`wasm32-wasip1` under Wasmtime. It compares reports from ordered and
+shuffled feature storage and emits compact JSON with sorted object keys
+and preserved array order. The reports include dirty features, dispatch
+order, scoped reference claims and typed statuses with revisions. The
+host parity check compares SHA-256 digests and prints a unified diff on a
+mismatch. [Replay example](../examples/report_parity.rs) ·
+[Parity check](../tools/check-report-parity.sh)
+
 ## Planned work
 
-The core builds for wasm32. Native/wasm report digest parity, a weak-provenance
-adapter, feature insertion, deletion and reorder, and kernel-backed integration
-fixtures are planned.
+A weak-provenance adapter, kernel-backed integration fixtures, and feature
+insertion, deletion and reorder are planned.

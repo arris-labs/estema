@@ -6,13 +6,13 @@
 - Run the step's focused checks before ticking it. Run `tools/check.sh`
   for code retirement and release preparation, plus the plan's acceptance.
   For tooling and docs, exercise the affected entry points and links.
-- The current gate checks Rust formatting, Clippy, tests and doctests, a
-  wasm core build, and the README example against an installed wheel. Add
-  fixture replay and native/wasm report digest parity when the report
-  harness exists.
+- The gate checks Rust formatting, Clippy, workspace tests and doctests,
+  the Wasm core build, and native/Wasm replay report parity. It also runs
+  the README example and Python tests against an installed wheel.
 - Optional per-clone setup is `git config core.hooksPath .githooks`.
-  The gate needs `uv`, Clippy, rustfmt and the `wasm32-unknown-unknown`
-  target (`rustup target add wasm32-unknown-unknown`).
+  The gate needs `uv`, Clippy, rustfmt, `wasmtime` and `sha256sum` on
+  `PATH`. Install both Rust targets with
+  `rustup target add wasm32-unknown-unknown wasm32-wasip1`.
   The commit hook checks staged whitespace and Rust formatting when staged
   Rust files change. The push hook runs the gate against each distinct
   outgoing commit tip in a temporary detached worktree.

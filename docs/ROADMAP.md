@@ -54,6 +54,14 @@ diameter edit, unique and tied splits, merged lineages and loss. Each
 language rebuilds with its own mock evaluator. [Python runtime decision](adr/0005-python-runtime.md) ·
 [Replay expectations](../tests/fixtures/first_referenced_fillet.json)
 
+Native and Wasm report parity was verified at
+`aa1cf4995d40dcfce3ba817896850977bf27eeed`. The standalone parity check
+and full gate passed with matching SHA-256
+`c13fdbbd1d3c089677a933e79ee8ffe695b916ecfcbb5424ac9c93241725cb37`.
+The sweep includes incremental and fresh replay, shuffled feature
+storage, reversed split candidates, loss blame and last matched origin,
+and failed and blocked statuses with stale revisions. [Replay verification](ARCHITECTURE.md#native-and-wasm-replay-verification)
+
 ### Acceptance fixture — comment on an earlier operation
 
 1. In the mock, sketch 10 defines a 10 mm diameter, pad 20 produces its
@@ -90,11 +98,11 @@ either unresolved head performs zero parameter writes and evaluator calls.
 | Incremental equivalence | Diameter, radius-only, pad-only and no-op call counts. Incremental and fresh builds agree for the moved rim, the unique split and the merge of two rims into edge 84. Tied signatures and a deleted continuation block the fillet. | — |
 | Partial results and edits | A failed or suppressed pad blocks the fillet while the independent feature updates. The runtime exposes stale outputs, preserves the snapshot on interruption and retries. Restoration and inclusive rollback dispatch only eligible features. Cyclic authored edits are rejected atomically at the head and in the inactive suffix. | — |
 | Persistence and checking | The versioned authored graph preserves pending edits and activation. Fresh evaluators reproduce the moved rim, diameter edit, unique and tied splits, merge and loss after reload. The independent checker verifies the fresh claims and rejects false winners, missing or swapped candidates and incorrect loss blame. It also rejects a formerly resolved merge claim after removal of its origin row. | — |
-| Runtime parity | Rust and the installed Python wheel reproduce the shared replay expectations, including call order, candidates, status and blame. Both exercise shuffled graph input. The wasm core builds. | Native/wasm report digest parity and a weak-provenance adapter. |
+| Runtime parity | Rust and the installed Python wheel reproduce the shared replay expectations. Native and Wasm reports have matching digests, including call order, ordered candidates, statuses and blame. The replay checks cover shuffled graph input. | A weak-provenance adapter. |
 | Consumer adapters | Geometry-free test adapter. | Arris bolt-pattern wall tracking and a named corpus selection that consumes a Laman sketch. |
 
-Next, compare canonical report digests for the Cycle 1 fixtures on native
-and wasm32, including a weak-provenance adapter.
+Next, add a weak-provenance adapter to the Cycle 1 replay and verify its
+diagnostics across runtimes.
 
 ## Cycle 2 — the consumer gate
 

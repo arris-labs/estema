@@ -33,6 +33,6 @@ runtime supports authored order, atomic explicit dependency replacement,
 suppression and inclusive rollback with committed result visibility. Rust
 and Python callers can replay historical picks, save pending authored edits
 and reload the graph with fresh evaluators. The installed Python wheel runs
-the shared replay sweep. The
-[roadmap](docs/ROADMAP.md#cycle-1--rebuild-a-referenced-fillet) tracks the
-remaining runtime parity and consumer adapter work.
+the shared replay sweep, and native Rust and Wasm produce matching report
+digests for that sweep. The weak-provenance adapter and kernel-backed
+consumer fixtures are the remaining Cycle 1 work. [Roadmap](docs/ROADMAP.md#cycle-acceptance-progress)
