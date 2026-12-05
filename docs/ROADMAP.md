@@ -72,6 +72,13 @@ ambiguity at pad 20. Both rebuilds block fillet 30, and only the
 incremental run retains its stale result. The checker verifies the
 ambiguous claims and the precise-origin control. [Worked replay](DATA-MODEL.md#coarse-origin-history)
 
+Kernel-backed consumer replay was verified at
+`399b5cc5fd05ea9613e88dd4343932f59df9a9ce`. The opt-in installed-wheel
+suite passed all five tests against pinned Arris and Laman checkouts.
+The geometry-free gate, `tools/check.sh`, also passed, including 28
+installed-wheel Python tests and native/Wasm report parity.
+[Consumer fixtures and verification](../tests/consumer/README.md)
+
 ### Acceptance fixture — comment on an earlier operation
 
 1. In the mock, sketch 10 defines a 10 mm diameter, pad 20 produces its
@@ -109,11 +116,10 @@ either unresolved head performs zero parameter writes and evaluator calls.
 | Partial results and edits | A failed or suppressed pad blocks the fillet while the independent feature updates. The runtime exposes stale outputs, preserves the snapshot on interruption and retries. Restoration and inclusive rollback dispatch only eligible features. Cyclic authored edits are rejected atomically at the head and in the inactive suffix. | — |
 | Persistence and checking | The versioned authored graph preserves pending edits and activation. Fresh evaluators reproduce the moved rim, diameter edit, unique and tied splits, merge, loss and weak-provenance ambiguity after reload. The independent checker rejects false winners, missing or reversed candidates and incorrect blame. It also rejects a formerly resolved merge claim after removal of its origin row. | — |
 | Runtime parity | Rust and the installed Python wheel reproduce the shared replay expectations, including the weak-provenance adapter. Native and Wasm reports have matching digests, including call order, ordered candidates, statuses and blame. The replay checks cover shuffled graph input. | — |
-| Consumer adapters | Geometry-free test adapter. | Arris bolt-pattern wall tracking and a named corpus selection that consumes a Laman sketch. |
+| Consumer adapters | The geometry-free adapter covers the shared replay. The native wheel suite matches 8 of 8 Arris bolt-pattern wall identities on each of three variants and their fresh reloads. A named base-rim selection on an Arris vase driven by a Laman sketch survives a sketch radius edit and a round radius edit, with the edited fillet matching a fresh reload. | — |
 
-The remaining Cycle 1 work is to track all eight Arris bolt-pattern walls
-by hole of origin across the recipe's rebuild variants, and to replay a
-named Arris corpus selection on a graph that consumes a Laman sketch.
+All five Cycle 1 assertions have recorded evidence. Shared cycle acceptance
+is pending.
 
 ## Cycle 2 — the consumer gate
 

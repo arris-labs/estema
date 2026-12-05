@@ -34,6 +34,8 @@ suppression and inclusive rollback with committed result visibility. Rust
 and Python callers can replay historical picks, save pending authored edits
 and reload the graph with fresh evaluators. The installed Python wheel runs
 the shared replay sweep, and native Rust and Wasm produce matching report
-digests for that sweep, including the weak-provenance adapter. The
-kernel-backed Arris and Laman consumer fixtures are the remaining Cycle 1
-work. [Roadmap](docs/ROADMAP.md#cycle-acceptance-progress)
+digests for that sweep, including the weak-provenance adapter. The opt-in
+consumer suite verifies eight Arris bolt-pattern walls across all three
+variants and a vase rim driven by a Laman sketch. All Cycle 1 assertions
+have recorded evidence. Shared acceptance is pending.
+[Roadmap](docs/ROADMAP.md#cycle-acceptance-progress)

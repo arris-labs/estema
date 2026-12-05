@@ -7,7 +7,16 @@ incremental evaluation, persistent reference recipes and diagnostics. The
 consumer owns feature definitions and parameters, evaluator keys, geometry,
 selection and the document format. Evaluators supply entity inventories
 and ordered provenance and may return opaque geometry alongside those
-facts. The test adapter lives in the [fixture](../tests/fixtures/first_referenced_fillet.rs).
+facts. The geometry-free adapter supplies these records for the shared
+replay sweep. [Shared Rust fixture](../tests/fixtures/first_referenced_fillet.rs)
+
+The kernel-backed test adapters keep Arris bodies and handles, Laman
+sketch coordinates and fixture ID maps in opaque evaluator outputs.
+Their opt-in harness builds from pinned local Arris and Laman checkouts
+and runs the installed wheels in a temporary environment. The core gate
+runs independently, and the shipped library and wheel have no Arris or
+Laman dependencies. [Wheel harness](../tools/check-consumer-adapters.sh) ·
+[Consumer fixtures and verification](../tests/consumer/README.md)
 
 ## Scheduling and evaluation
 
@@ -111,5 +120,4 @@ mismatch. [Replay example](../examples/report_parity.rs) ·
 
 ## Planned work
 
-Kernel-backed integration fixtures and feature insertion, deletion and
-reorder are planned.
+Feature insertion, deletion and reorder are planned.
