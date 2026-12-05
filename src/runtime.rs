@@ -133,6 +133,9 @@ pub enum FeatureStatus<Id, RefId, Failure> {
     Current {
         revision: ResultRevision,
     },
+    Suppressed {
+        stale_revision: Option<ResultRevision>,
+    },
     Failed {
         stale_revision: Option<ResultRevision>,
         failure: FeatureFailure<Id, Failure>,
@@ -159,6 +162,8 @@ pub struct RebuildReport<Id, RefId, Failure> {
 pub struct Runtime<Id, Parameters, RefId, Output> {
     features: BTreeMap<Id, Feature<Id, Parameters, RefId>>,
     authored_order: Vec<Id>,
+    suppressed: BTreeSet<Id>,
+    committed_suppressed: BTreeSet<Id>,
     dirty: BTreeSet<Id>,
     revision: ResultRevision,
     results: BTreeMap<Id, CachedResult<Id, Output>>,
@@ -226,6 +231,8 @@ impl<Id: Copy + Ord, Parameters, RefId, Output> Runtime<Id, Parameters, RefId, O
             dirty: features.keys().copied().collect(),
             features,
             authored_order,
+            suppressed: BTreeSet::new(),
+            committed_suppressed: BTreeSet::new(),
             revision: 0,
             results: BTreeMap::new(),
             unavailable: BTreeSet::new(),
@@ -252,8 +259,28 @@ impl<Id: Copy + Ord, Parameters, RefId, Output> Runtime<Id, Parameters, RefId, O
         None
     }
 
-    /// Features marked for evaluation by edits or a prior failed or blocked run.
-    /// The rebuild report also includes their transitive dependents.
+    /// The authored suppression flag, or `None` if the feature is unknown.
+    pub fn is_suppressed(&self, id: Id) -> Option<bool> {
+        self.features
+            .contains_key(&id)
+            .then(|| self.suppressed.contains(&id))
+    }
+
+    /// Stage a suppression change. Result visibility changes on rebuild commit.
+    pub fn set_suppressed(&mut self, id: Id, suppressed: bool) -> Result<(), GraphError<Id>> {
+        if !self.features.contains_key(&id) {
+            return Err(GraphError::UnknownChange(id));
+        }
+        if suppressed {
+            self.suppressed.insert(id);
+        } else {
+            self.suppressed.remove(&id);
+        }
+        Ok(())
+    }
+
+    /// Roots marked by parameter or dependency edits or a prior failed or blocked run.
+    /// The rebuild also considers pending activation changes and transitive dependents.
     pub fn dirty(&self) -> &BTreeSet<Id> {
         &self.dirty
     }
@@ -266,7 +293,7 @@ impl<Id: Copy + Ord, Parameters, RefId, Output> Runtime<Id, Parameters, RefId, O
         self.results.get(&id)
     }
 
-    /// Get the last successful output of a failed or blocked feature for display.
+    /// Get the last successful output of an unavailable feature for display.
     pub fn stale_result(&self, id: Id) -> Option<&CachedResult<Id, Output>> {
         if self.unavailable.contains(&id) {
             return self.results.get(&id);
@@ -352,9 +379,9 @@ impl<Id: Copy + Ord, Parameters, RefId, Output> Runtime<Id, Parameters, RefId, O
         Ok(())
     }
 
-    /// Run the dirty features with the evaluators registered by key.
-    /// Successful results share a new revision. Failed or blocked features stay
-    /// dirty. Interruption preserves the committed snapshot and pending changes.
+    /// Apply pending activation changes and run affected active features.
+    /// Successful results share a new revision. Active failed or blocked features
+    /// stay dirty. Interruption preserves the committed snapshot and pending changes.
     pub fn rebuild<Failure>(
         &mut self,
         evaluators: &mut Evaluators<'_, Id, Parameters, Output, Failure>,
@@ -362,18 +389,21 @@ impl<Id: Copy + Ord, Parameters, RefId, Output> Runtime<Id, Parameters, RefId, O
     where
         RefId: Clone,
     {
+        let activation_changes = self
+            .suppressed
+            .symmetric_difference(&self.committed_suppressed);
         let order = regeneration_order(
             self.features
                 .values()
                 .map(|feature| (feature.id, feature.required_dependencies().collect())),
-            self.dirty.iter().copied(),
+            self.dirty.iter().chain(activation_changes).copied(),
         )
         .map_err(RebuildError::Graph)?;
         let dirty: BTreeSet<_> = order.iter().copied().collect();
-        let statuses = self
+        let mut statuses: BTreeMap<_, _> = self
             .results
             .iter()
-            .filter(|(id, _)| !dirty.contains(id))
+            .filter(|(id, _)| !dirty.contains(id) && !self.unavailable.contains(id))
             .map(|(&id, result)| {
                 (
                     id,
@@ -383,6 +413,17 @@ impl<Id: Copy + Ord, Parameters, RefId, Output> Runtime<Id, Parameters, RefId, O
                 )
             })
             .collect();
+        for &id in &self.suppressed {
+            statuses.insert(
+                id,
+                FeatureStatus::Suppressed {
+                    stale_revision: self
+                        .results
+                        .get(&id)
+                        .map(|result| result.record.scope.revision),
+                },
+            );
+        }
         let mut report = RebuildReport {
             dirty,
             order: Vec::new(),
@@ -398,6 +439,9 @@ impl<Id: Copy + Ord, Parameters, RefId, Output> Runtime<Id, Parameters, RefId, O
             .ok_or(RebuildError::RevisionExhausted)?;
         let mut staged = BTreeMap::<Id, CachedResult<Id, Output>>::new();
         'feature: for id in order {
+            if self.suppressed.contains(&id) {
+                continue;
+            }
             let feature = self
                 .features
                 .get(&id)
@@ -542,15 +586,16 @@ impl<Id: Copy + Ord, Parameters, RefId, Output> Runtime<Id, Parameters, RefId, O
                 .statuses
                 .insert(id, FeatureStatus::Current { revision });
         }
-        self.unavailable = report
+        self.dirty = report
             .dirty
             .iter()
             .copied()
-            .filter(|id| !staged.contains_key(id))
+            .filter(|id| !staged.contains_key(id) && !self.suppressed.contains(id))
             .collect();
+        self.unavailable = self.dirty.union(&self.suppressed).copied().collect();
+        self.committed_suppressed.clone_from(&self.suppressed);
         self.results.extend(staged);
         self.revision = revision;
-        self.dirty.clone_from(&self.unavailable);
         Ok(report)
     }
 }

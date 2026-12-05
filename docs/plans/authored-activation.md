@@ -69,7 +69,7 @@ Proposed Rust surface in [`src/runtime.rs`](../../src/runtime.rs):
   Exercise successful replacement, duplicate edges and the error cases
   below with `authored_dependencies` tests. Run
   `cargo test --locked -p estema --test first_referenced_fillet authored_dependencies`.
-- [ ] Step 3 **[3]** — Apply suppression through the staged rebuild.
+- [x] Step 3 **[3]** — Apply suppression through the staged rebuild.
   Introduce separate authored activation and committed result visibility,
   keep prior results stale for display and propagate changes through
   required dependencies. Exercise suppression, restoration, an

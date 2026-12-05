@@ -40,6 +40,12 @@ and standalone replay. Reactivation rebuilds the returning features and
 affected consumers. Interruption preserves the prior committed visibility
 and revision and keeps authored changes pending for retry.
 
+`Runtime::set_suppressed` stages the flag and reports an unknown feature
+with `GraphError::UnknownChange`. `Runtime::is_suppressed` returns the
+authored flag for a known feature. Rebuilds add activation changes from
+the committed snapshot to the roots reported by `Runtime::dirty`. A flag
+restored to its committed value before rebuilding adds no activation root.
+
 ## Worked fixture
 
 The fillet graph accepts `[40, 10, 20, 30]` as authored order and first

@@ -291,6 +291,7 @@ pub enum Failure {
 pub struct Mock {
     calls: RefCell<Vec<u64>>,
     pad_error: Cell<Option<EvaluationError<Failure>>>,
+    interrupt_independent: Cell<bool>,
 }
 
 impl Mock {
@@ -305,6 +306,10 @@ impl Mock {
 
     pub fn interrupt_next_pad(&self) {
         self.pad_error.set(Some(EvaluationError::Interrupted));
+    }
+
+    pub fn interrupt_next_independent(&self) {
+        self.interrupt_independent.set(true);
     }
 
     pub fn evaluators(&self) -> runtime::Evaluators<'_, u64, Parameters, Output, Failure> {
@@ -382,9 +387,14 @@ impl Mock {
                     Output::Fillet { radius_mm, rim }
                 }
             }
-            "independent" => Output::Independent {
-                size_mm: parameters["size_mm"],
-            },
+            "independent" => {
+                if self.interrupt_independent.take() {
+                    return Err(EvaluationError::Interrupted);
+                }
+                Output::Independent {
+                    size_mm: parameters["size_mm"],
+                }
+            }
             _ => panic!("unknown fixture evaluator {key}"),
         };
         Ok(EvaluationOutput {

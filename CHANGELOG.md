@@ -19,6 +19,10 @@
 - Replace explicit dependencies with `Runtime::set_dependencies`. Valid
   changes rebuild the feature and its dependents. Graph or history order
   errors preserve pending edits and committed results.
+- Stage feature suppression with `Runtime::set_suppressed` and read the authored
+  flag with `Runtime::is_suppressed`. Rebuild commits retain inactive outputs for
+  display through `Runtime::stale_result`. Rust code that matches
+  `FeatureStatus` exhaustively must handle `FeatureStatus::Suppressed`.
 - Report failed and blocked features alongside successful rebuilds. Read
   diagnostics through `RebuildReport::statuses` and retained outputs through
   `Runtime::stale_result`. An interrupted rebuild preserves the committed

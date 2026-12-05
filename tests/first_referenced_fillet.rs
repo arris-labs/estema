@@ -221,6 +221,209 @@ fn authored_dependencies_rejections_preserve_authored_and_committed_state() {
 }
 
 #[test]
+fn activation_suppression_restores_the_pad_after_committing_independent_work() {
+    let graph = fixture::authored_graph();
+    let mut runtime = fixture::Runtime::new(graph.clone()).unwrap();
+    let mock = fixture::Mock::default();
+    let mut evaluators = mock.evaluators();
+    runtime.rebuild(&mut evaluators).unwrap();
+    assert_eq!(mock.take_calls(), fixture::expected::FIRST_BUILD_CALLS);
+    let [sketch, pad, fillet, independent] =
+        [10, 20, 30, 40].map(|id| runtime.current_result(id).unwrap().clone());
+    let recipe = &graph[2].references["rim"].recipe;
+    let revision = runtime.revision();
+
+    assert_eq!(runtime.is_suppressed(20), Some(false));
+    runtime.set_suppressed(20, true).unwrap();
+    set_parameter(&mut runtime, 40, "size_mm", 6);
+    assert_eq!(runtime.is_suppressed(20), Some(true));
+    assert_eq!(runtime.revision(), revision);
+    assert_eq!(runtime.current_result(20), Some(&pad));
+    assert_eq!(runtime.current_result(30), Some(&fillet));
+    let suppressed = runtime.rebuild(&mut evaluators).unwrap();
+    assert_eq!(suppressed.dirty, [20, 30, 40].into());
+    assert_eq!(suppressed.order, [40]);
+    assert_eq!(mock.take_calls(), [40]);
+    assert_eq!(runtime.revision(), revision + 1);
+    assert_eq!(
+        suppressed.statuses[&20],
+        FeatureStatus::Suppressed {
+            stale_revision: Some(pad.record.scope.revision),
+        }
+    );
+    assert_eq!(
+        suppressed.statuses[&30],
+        FeatureStatus::Blocked {
+            stale_revision: Some(fillet.record.scope.revision),
+            reason: BlockReason::Upstream { features: vec![20] },
+        }
+    );
+    assert!(runtime.current_result(20).is_none());
+    assert!(runtime.current_result(30).is_none());
+    assert_eq!(runtime.stale_result(20), Some(&pad));
+    assert_eq!(runtime.stale_result(30), Some(&fillet));
+    assert_eq!(
+        runtime.resolve(fixture::FILLET_REFERENCE, recipe),
+        Err(ReferenceError::MissingResult { producer: 20 })
+    );
+    assert!(suppressed.references.is_empty());
+    assert_eq!(runtime.current_result(10), Some(&sketch));
+    let updated = runtime.current_result(40).unwrap().clone();
+    assert_eq!(updated.output, fixture::Output::Independent { size_mm: 6 });
+    assert!(updated.record.scope.revision > independent.record.scope.revision);
+
+    runtime.set_suppressed(20, false).unwrap();
+    assert_eq!(runtime.is_suppressed(20), Some(false));
+    assert_eq!(runtime.stale_result(20), Some(&pad));
+    let restored = runtime.rebuild(&mut evaluators).unwrap();
+    assert_eq!(restored.dirty, [20, 30].into());
+    assert_eq!(restored.order, [20, 30]);
+    assert_eq!(mock.take_calls(), [20, 30]);
+    assert_eq!(runtime.current_result(10), Some(&sketch));
+    assert_eq!(runtime.current_result(40), Some(&updated));
+    assert!(runtime.stale_result(20).is_none());
+    assert!(runtime.stale_result(30).is_none());
+
+    let mut fresh = fixture::Runtime::new(graph).unwrap();
+    set_parameter(&mut fresh, 40, "size_mm", 6);
+    let fresh_report = fresh.rebuild(&mut evaluators).unwrap();
+    assert_eq!(mock.take_calls(), fixture::expected::FIRST_BUILD_CALLS);
+    assert_same_current_results(&runtime, &fresh);
+    let claim = &restored.references[&30]["rim"];
+    let fresh_claim = &fresh_report.references[&30]["rim"];
+    assert_eq!(claim.reference, fresh_claim.reference);
+    assert_eq!(claim.source, fresh_claim.source);
+    assert_eq!(claim.candidates, fresh_claim.candidates);
+    assert_eq!(claim.candidates, [fixture::expected::HEAD_WINNER]);
+    assert_ne!(claim.producer, pad.record.scope);
+    assert_ne!(claim.producer, fresh_claim.producer);
+    for (model, claim) in [(&runtime, claim), (&fresh, fresh_claim)] {
+        let scope = model.current_result(20).unwrap().record.scope;
+        assert_eq!(claim.producer, scope);
+        assert_eq!(
+            claim.outcome,
+            ReferenceOutcome::Resolved {
+                entity: scope.entity(fixture::expected::HEAD_WINNER),
+            }
+        );
+    }
+
+    let revision = runtime.revision();
+    runtime.set_suppressed(20, false).unwrap();
+    let no_op = runtime.rebuild(&mut evaluators).unwrap();
+    assert!(no_op.dirty.is_empty());
+    assert!(no_op.order.is_empty());
+    assert!(mock.take_calls().is_empty());
+    assert_eq!(runtime.revision(), revision);
+}
+
+#[test]
+fn activation_suppression_preserves_the_committed_snapshot_on_interruption() {
+    let graph = fixture::authored_graph();
+    let recipe = &graph[2].references["rim"].recipe;
+    let mut runtime = fixture::Runtime::new(graph.clone()).unwrap();
+    let mock = fixture::Mock::default();
+    let mut evaluators = mock.evaluators();
+    runtime.rebuild(&mut evaluators).unwrap();
+    assert_eq!(mock.take_calls(), fixture::expected::FIRST_BUILD_CALLS);
+    let before = [10, 20, 30, 40].map(|id| runtime.current_result(id).unwrap().clone());
+    let revision = runtime.revision();
+    let claim = runtime.resolve(fixture::FILLET_REFERENCE, recipe).unwrap();
+
+    runtime.set_suppressed(20, true).unwrap();
+    set_parameter(&mut runtime, 40, "size_mm", 6);
+    let dirty = runtime.dirty().clone();
+    mock.interrupt_next_independent();
+    assert_eq!(
+        runtime.rebuild(&mut evaluators),
+        Err(RebuildError::Interrupted { feature: 40 })
+    );
+    assert_eq!(mock.take_calls(), [40]);
+    assert_eq!(runtime.revision(), revision);
+    for result in &before {
+        let id = result.record.scope.producer;
+        assert_eq!(runtime.current_result(id), Some(result));
+        assert!(runtime.stale_result(id).is_none());
+    }
+    assert_eq!(
+        runtime.resolve(fixture::FILLET_REFERENCE, recipe),
+        Ok(claim)
+    );
+    assert_eq!(runtime.is_suppressed(20), Some(true));
+    assert_eq!(runtime.feature(40).unwrap().parameters["size_mm"], 6);
+    assert_eq!(runtime.dirty(), &dirty);
+
+    let retry = runtime.rebuild(&mut evaluators).unwrap();
+    assert_eq!(retry.dirty, [20, 30, 40].into());
+    assert_eq!(retry.order, [40]);
+    assert_eq!(mock.take_calls(), [40]);
+    assert_eq!(runtime.revision(), revision + 1);
+    let [sketch, pad, fillet, _] = &before;
+    assert_eq!(runtime.current_result(10), Some(sketch));
+    assert_eq!(runtime.stale_result(20), Some(pad));
+    assert_eq!(runtime.stale_result(30), Some(fillet));
+    assert_eq!(
+        runtime.current_result(40).unwrap().output,
+        fixture::Output::Independent { size_mm: 6 }
+    );
+    assert_eq!(
+        retry.statuses[&20],
+        FeatureStatus::Suppressed {
+            stale_revision: Some(pad.record.scope.revision),
+        }
+    );
+    assert_eq!(
+        retry.statuses[&30],
+        FeatureStatus::Blocked {
+            stale_revision: Some(fillet.record.scope.revision),
+            reason: BlockReason::Upstream { features: vec![20] },
+        }
+    );
+}
+
+#[test]
+fn activation_suppression_commits_without_dispatch() {
+    let mut runtime = fixture::Runtime::new(fixture::authored_graph()).unwrap();
+    let mock = fixture::Mock::default();
+    let mut evaluators = mock.evaluators();
+    runtime.rebuild(&mut evaluators).unwrap();
+    assert_eq!(mock.take_calls(), fixture::expected::FIRST_BUILD_CALLS);
+    let independent = runtime.current_result(40).unwrap().clone();
+    let revision = runtime.revision();
+
+    runtime.set_suppressed(40, true).unwrap();
+    assert_eq!(runtime.is_suppressed(99), None);
+    assert_eq!(
+        runtime.set_suppressed(99, true),
+        Err(GraphError::UnknownChange(99))
+    );
+    assert_eq!(runtime.is_suppressed(40), Some(true));
+    assert_eq!(runtime.revision(), revision);
+    assert_eq!(runtime.current_result(40), Some(&independent));
+    let report = runtime.rebuild(&mut evaluators).unwrap();
+    assert_eq!(report.dirty, [40].into());
+    assert!(report.order.is_empty());
+    assert!(mock.take_calls().is_empty());
+    assert_eq!(runtime.revision(), revision + 1);
+    assert!(runtime.current_result(40).is_none());
+    assert_eq!(runtime.stale_result(40), Some(&independent));
+    assert_eq!(
+        report.statuses[&40],
+        FeatureStatus::Suppressed {
+            stale_revision: Some(independent.record.scope.revision),
+        }
+    );
+
+    runtime.set_suppressed(40, true).unwrap();
+    let no_op = runtime.rebuild(&mut evaluators).unwrap();
+    assert!(no_op.dirty.is_empty());
+    assert!(no_op.order.is_empty());
+    assert!(mock.take_calls().is_empty());
+    assert_eq!(no_op.statuses, report.statuses);
+    assert_eq!(runtime.revision(), revision + 1);
+}
+
+#[test]
 fn fixture_schedule() {
     // The existing planner takes explicit edges. Include the named input's producer
     // when projecting the authored graph onto that API.
