@@ -1,0 +1,673 @@
+{
+  "source": {
+    "revision": "72b6d4495e48f9fbb0e2962377d05734237c109d",
+    "fixture": "crates/arrix-doc/tests/core_pattern.rs",
+    "source_floor": {"name": "face:revolve.0000000000007.side.0000000000003", "role": "source.counterbore_floor"},
+    "historical_order": [10, 3, 4, 5, 6, 7, 8],
+    "historical_floors": {"1": "face:revolve.0000000000007.side.0000000000003/inst.0000000000008.1/gen.0000000000008[face:revolve.0000000000007.side.0000000000003/inst.0000000000008.1]", "2": "face:revolve.0000000000007.side.0000000000003/inst.0000000000008.2/gen.0000000000008.1[face:revolve.0000000000007.side.0000000000003/inst.0000000000008.2]", "3": "face:revolve.0000000000007.side.0000000000003/inst.0000000000008.3/gen.0000000000008.2[face:revolve.0000000000007.side.0000000000003/inst.0000000000008.3]", "4": "face:revolve.0000000000007.side.0000000000003/inst.0000000000008.4/gen.0000000000008.3[face:revolve.0000000000007.side.0000000000003/inst.0000000000008.4]"},
+    "transitions": [
+      {
+        "name": "initial",
+        "client": null,
+        "command": null,
+        "native_history": [10, 3, 4, 5, 6, 7, 8, 9],
+        "native_rollback": null,
+        "touched": [],
+        "evaluation": {
+          "outcomes": [[10, "cached"], [3, "cached"], [4, "cached"], [5, "cached"], [6, "cached"], [7, "cached"], [8, "cached"], [9, "evaluated"]],
+          "volume_milli_mm3": 9371681,
+          "datum_origin_um": [10000, 0, 3000],
+          "datum_diagnostic": null,
+          "floors": [
+            {"copy": 1, "name": "face:revolve.0000000000007.side.0000000000003/inst.0000000000008.1/gen.0000000000008[face:revolve.0000000000007.side.0000000000003/inst.0000000000008.1]", "role": "counterbore_floor.copy.1"},
+            {"copy": 2, "name": "face:revolve.0000000000007.side.0000000000003/inst.0000000000008.2/gen.0000000000008.1[face:revolve.0000000000007.side.0000000000003/inst.0000000000008.2]", "role": "counterbore_floor.copy.2"},
+            {"copy": 3, "name": "face:revolve.0000000000007.side.0000000000003/inst.0000000000008.3/gen.0000000000008.2[face:revolve.0000000000007.side.0000000000003/inst.0000000000008.3]", "role": "counterbore_floor.copy.3"},
+            {"copy": 4, "name": "face:revolve.0000000000007.side.0000000000003/inst.0000000000008.4/gen.0000000000008.3[face:revolve.0000000000007.side.0000000000003/inst.0000000000008.4]", "role": "counterbore_floor.copy.4"}
+          ]
+        }
+      },
+      {
+        "name": "browse_pattern",
+        "client": {"kind": "browse", "through_native_feature": 8},
+        "command": null,
+        "native_history": [10, 3, 4, 5, 6, 7, 8, 9],
+        "native_rollback": null,
+        "touched": [],
+        "evaluation": null
+      },
+      {
+        "name": "pick_copy_3",
+        "client": {"copy": 3, "kind": "pick", "name": "face:revolve.0000000000007.side.0000000000003/inst.0000000000008.3/gen.0000000000008.2[face:revolve.0000000000007.side.0000000000003/inst.0000000000008.3]"},
+        "command": null,
+        "native_history": [10, 3, 4, 5, 6, 7, 8, 9],
+        "native_rollback": null,
+        "touched": [],
+        "evaluation": null
+      },
+      {
+        "name": "request_shared_diameter",
+        "client": {"comment": "Widen counterbore floor on copy 3.", "confirmation": "Change the shared counterbore diameter for every copy?", "kind": "request_confirmation", "pick": "face:revolve.0000000000007.side.0000000000003/inst.0000000000008.3/gen.0000000000008.2[face:revolve.0000000000007.side.0000000000003/inst.0000000000008.3]", "proposed_command": {"edit_feature": {"edit": {"params": {"cb-diameter": "8.5 mm"}}, "feature": "0000000000007"}}},
+        "command": null,
+        "native_history": [10, 3, 4, 5, 6, 7, 8, 9],
+        "native_rollback": null,
+        "touched": [],
+        "evaluation": null
+      },
+      {
+        "name": "approve_shared_diameter",
+        "client": {"kind": "approve", "pick": "face:revolve.0000000000007.side.0000000000003/inst.0000000000008.3/gen.0000000000008.2[face:revolve.0000000000007.side.0000000000003/inst.0000000000008.3]"},
+        "command": {"edit_feature": {"edit": {"params": {"cb-diameter": "8.5 mm"}}, "feature": "0000000000007"}},
+        "native_history": [10, 3, 4, 5, 6, 7, 8, 9],
+        "native_rollback": null,
+        "touched": [{"feature": "0000000000007"}],
+        "evaluation": {
+          "outcomes": [[10, "cached"], [3, "cached"], [4, "cached"], [5, "cached"], [6, "cached"], [7, "evaluated"], [8, "evaluated"], [9, "cached"]],
+          "volume_milli_mm3": 9306886,
+          "datum_origin_um": [10000, 0, 3000],
+          "datum_diagnostic": null,
+          "floors": [
+            {"copy": 1, "name": "face:revolve.0000000000007.side.0000000000003/inst.0000000000008.1/gen.0000000000008[face:revolve.0000000000007.side.0000000000003/inst.0000000000008.1]", "role": "counterbore_floor.copy.1"},
+            {"copy": 2, "name": "face:revolve.0000000000007.side.0000000000003/inst.0000000000008.2/gen.0000000000008.1[face:revolve.0000000000007.side.0000000000003/inst.0000000000008.2]", "role": "counterbore_floor.copy.2"},
+            {"copy": 3, "name": "face:revolve.0000000000007.side.0000000000003/inst.0000000000008.3/gen.0000000000008.2[face:revolve.0000000000007.side.0000000000003/inst.0000000000008.3]", "role": "counterbore_floor.copy.3"},
+            {"copy": 4, "name": "face:revolve.0000000000007.side.0000000000003/inst.0000000000008.4/gen.0000000000008.3[face:revolve.0000000000007.side.0000000000003/inst.0000000000008.4]", "role": "counterbore_floor.copy.4"}
+          ]
+        }
+      },
+      {
+        "name": "remove_copy_3",
+        "client": null,
+        "command": {"edit_feature": {"edit": {"params": {"count": "2"}}, "feature": "0000000000008"}},
+        "native_history": [10, 3, 4, 5, 6, 7, 8, 9],
+        "native_rollback": null,
+        "touched": [{"feature": "0000000000008"}],
+        "evaluation": {
+          "outcomes": [[10, "cached"], [3, "cached"], [4, "cached"], [5, "cached"], [6, "cached"], [7, "cached"], [8, "evaluated"], [9, "failed"]],
+          "volume_milli_mm3": 9722754,
+          "datum_origin_um": null,
+          "datum_diagnostic": {
+            "candidates": [
+              {"topo": "face:revolve.0000000000007.side.0000000000003/inst.0000000000008.1/gen.0000000000008[face:revolve.0000000000007.side.0000000000003/inst.0000000000008.1]"},
+              {"topo": "face:revolve.0000000000007.side.0000000000003/gen.0000000000007[face:revolve.0000000000007.side.0000000000003]"},
+              {"topo": "face:sweep.0000000000004.start-cap"},
+              {"topo": "face:sweep.0000000000004.end-cap"},
+              {"topo": "face:sweep.0000000000004.side.1N0Q7KC2VBYQB"}
+            ],
+            "code": "ref.lost",
+            "message": "face:revolve.0000000000007.side.0000000000003/inst.0000000000008.3/gen.0000000000008.2[face:revolve.0000000000007.side.0000000000003/inst.0000000000008.3] matches nothing",
+            "refs": [{"topo": "face:revolve.0000000000007.side.0000000000003/inst.0000000000008.3/gen.0000000000008.2[face:revolve.0000000000007.side.0000000000003/inst.0000000000008.3]"}],
+            "severity": "error"
+          },
+          "floors": [
+            {"copy": 1, "name": "face:revolve.0000000000007.side.0000000000003/inst.0000000000008.1/gen.0000000000008[face:revolve.0000000000007.side.0000000000003/inst.0000000000008.1]", "role": "counterbore_floor.copy.1"}
+          ]
+        }
+      },
+      {
+        "name": "repair_to_copy_1",
+        "client": null,
+        "command": {"edit_feature": {"edit": {"inputs": {"plane": {"topo": "face:revolve.0000000000007.side.0000000000003/inst.0000000000008.1/gen.0000000000008[face:revolve.0000000000007.side.0000000000003/inst.0000000000008.1]"}}}, "feature": "0000000000009"}},
+        "native_history": [10, 3, 4, 5, 6, 7, 8, 9],
+        "native_rollback": null,
+        "touched": [{"feature": "0000000000009"}],
+        "evaluation": {
+          "outcomes": [[10, "cached"], [3, "cached"], [4, "cached"], [5, "cached"], [6, "cached"], [7, "cached"], [8, "cached"], [9, "evaluated"]],
+          "volume_milli_mm3": 9722754,
+          "datum_origin_um": [-8000, 0, 3000],
+          "datum_diagnostic": null,
+          "floors": [
+            {"copy": 1, "name": "face:revolve.0000000000007.side.0000000000003/inst.0000000000008.1/gen.0000000000008[face:revolve.0000000000007.side.0000000000003/inst.0000000000008.1]", "role": "counterbore_floor.copy.1"}
+          ]
+        }
+      },
+      {
+        "name": "restore_copy_3",
+        "client": null,
+        "command": {"edit_feature": {"edit": {"params": {"count": "4"}}, "feature": "0000000000008"}},
+        "native_history": [10, 3, 4, 5, 6, 7, 8, 9],
+        "native_rollback": null,
+        "touched": [{"feature": "0000000000008"}],
+        "evaluation": {
+          "outcomes": [[10, "cached"], [3, "cached"], [4, "cached"], [5, "cached"], [6, "cached"], [7, "cached"], [8, "evaluated"], [9, "cached"]],
+          "volume_milli_mm3": 9445509,
+          "datum_origin_um": [-8000, 0, 3000],
+          "datum_diagnostic": null,
+          "floors": [
+            {"copy": 1, "name": "face:revolve.0000000000007.side.0000000000003/inst.0000000000008.1/gen.0000000000008[face:revolve.0000000000007.side.0000000000003/inst.0000000000008.1]", "role": "counterbore_floor.copy.1"},
+            {"copy": 2, "name": "face:revolve.0000000000007.side.0000000000003/inst.0000000000008.2/gen.0000000000008.1[face:revolve.0000000000007.side.0000000000003/inst.0000000000008.2]", "role": "counterbore_floor.copy.2"},
+            {"copy": 3, "name": "face:revolve.0000000000007.side.0000000000003/inst.0000000000008.3/gen.0000000000008.2[face:revolve.0000000000007.side.0000000000003/inst.0000000000008.3]", "role": "counterbore_floor.copy.3"}
+          ]
+        }
+      },
+      {
+        "name": "save_reload",
+        "client": null,
+        "command": null,
+        "native_history": [10, 3, 4, 5, 6, 7, 8, 9],
+        "native_rollback": null,
+        "touched": [],
+        "evaluation": {
+          "outcomes": [[10, "evaluated"], [3, "evaluated"], [4, "evaluated"], [5, "evaluated"], [6, "evaluated"], [7, "evaluated"], [8, "evaluated"], [9, "evaluated"]],
+          "volume_milli_mm3": 9445509,
+          "datum_origin_um": [-8000, 0, 3000],
+          "datum_diagnostic": null,
+          "floors": [
+            {"copy": 1, "name": "face:revolve.0000000000007.side.0000000000003/inst.0000000000008.1/gen.0000000000008[face:revolve.0000000000007.side.0000000000003/inst.0000000000008.1]", "role": "counterbore_floor.copy.1"},
+            {"copy": 2, "name": "face:revolve.0000000000007.side.0000000000003/inst.0000000000008.2/gen.0000000000008.1[face:revolve.0000000000007.side.0000000000003/inst.0000000000008.2]", "role": "counterbore_floor.copy.2"},
+            {"copy": 3, "name": "face:revolve.0000000000007.side.0000000000003/inst.0000000000008.3/gen.0000000000008.2[face:revolve.0000000000007.side.0000000000003/inst.0000000000008.3]", "role": "counterbore_floor.copy.3"}
+          ]
+        }
+      },
+      {
+        "name": "insert_unused",
+        "client": null,
+        "command": {"add_feature": {"at": 7, "part": "0000000000001", "record": {"id": "000000000000B", "inputs": {}, "name": "Unused", "params": {}, "suppressed": false, "type_id": "core.datum-plane", "type_version": 1}}},
+        "native_history": [10, 3, 4, 5, 6, 7, 8, 11, 9],
+        "native_rollback": null,
+        "touched": [{"part": "0000000000001"}, {"feature": "000000000000B"}],
+        "evaluation": {
+          "outcomes": [[10, "cached"], [3, "cached"], [4, "cached"], [5, "cached"], [6, "cached"], [7, "cached"], [8, "cached"], [11, "evaluated"], [9, "cached"]],
+          "volume_milli_mm3": 9445509,
+          "datum_origin_um": [-8000, 0, 3000],
+          "datum_diagnostic": null,
+          "floors": [
+            {"copy": 1, "name": "face:revolve.0000000000007.side.0000000000003/inst.0000000000008.1/gen.0000000000008[face:revolve.0000000000007.side.0000000000003/inst.0000000000008.1]", "role": "counterbore_floor.copy.1"},
+            {"copy": 2, "name": "face:revolve.0000000000007.side.0000000000003/inst.0000000000008.2/gen.0000000000008.1[face:revolve.0000000000007.side.0000000000003/inst.0000000000008.2]", "role": "counterbore_floor.copy.2"},
+            {"copy": 3, "name": "face:revolve.0000000000007.side.0000000000003/inst.0000000000008.3/gen.0000000000008.2[face:revolve.0000000000007.side.0000000000003/inst.0000000000008.3]", "role": "counterbore_floor.copy.3"}
+          ]
+        }
+      },
+      {
+        "name": "move_unused_before_pattern",
+        "client": null,
+        "command": {"reorder_feature": {"feature": "000000000000B", "to": 6}},
+        "native_history": [10, 3, 4, 5, 6, 7, 11, 8, 9],
+        "native_rollback": null,
+        "touched": [{"part": "0000000000001"}, {"feature": "000000000000B"}],
+        "evaluation": {
+          "outcomes": [[10, "cached"], [3, "cached"], [4, "cached"], [5, "cached"], [6, "cached"], [7, "cached"], [11, "cached"], [8, "cached"], [9, "cached"]],
+          "volume_milli_mm3": 9445509,
+          "datum_origin_um": [-8000, 0, 3000],
+          "datum_diagnostic": null,
+          "floors": [
+            {"copy": 1, "name": "face:revolve.0000000000007.side.0000000000003/inst.0000000000008.1/gen.0000000000008[face:revolve.0000000000007.side.0000000000003/inst.0000000000008.1]", "role": "counterbore_floor.copy.1"},
+            {"copy": 2, "name": "face:revolve.0000000000007.side.0000000000003/inst.0000000000008.2/gen.0000000000008.1[face:revolve.0000000000007.side.0000000000003/inst.0000000000008.2]", "role": "counterbore_floor.copy.2"},
+            {"copy": 3, "name": "face:revolve.0000000000007.side.0000000000003/inst.0000000000008.3/gen.0000000000008.2[face:revolve.0000000000007.side.0000000000003/inst.0000000000008.3]", "role": "counterbore_floor.copy.3"}
+          ]
+        }
+      },
+      {
+        "name": "suppress_cut",
+        "client": null,
+        "command": {"edit_feature": {"edit": {"suppressed": true}, "feature": "0000000000008"}},
+        "native_history": [10, 3, 4, 5, 6, 7, 11, 8, 9],
+        "native_rollback": null,
+        "touched": [{"feature": "0000000000008"}],
+        "evaluation": {
+          "outcomes": [[10, "cached"], [3, "cached"], [4, "cached"], [5, "cached"], [6, "cached"], [7, "cached"], [11, "cached"], [8, "suppressed"], [9, "failed"]],
+          "volume_milli_mm3": null,
+          "datum_origin_um": null,
+          "datum_diagnostic": {
+            "code": "input.unavailable",
+            "message": "feature 0000000000008 is suppressed",
+            "refs": [{"feature": "0000000000008"}],
+            "severity": "error"
+          },
+          "floors": []
+        }
+      },
+      {
+        "name": "restore_cut",
+        "client": null,
+        "command": {"edit_feature": {"edit": {"suppressed": false}, "feature": "0000000000008"}},
+        "native_history": [10, 3, 4, 5, 6, 7, 11, 8, 9],
+        "native_rollback": null,
+        "touched": [{"feature": "0000000000008"}],
+        "evaluation": {
+          "outcomes": [[10, "cached"], [3, "cached"], [4, "cached"], [5, "cached"], [6, "cached"], [7, "cached"], [11, "cached"], [8, "cached"], [9, "cached"]],
+          "volume_milli_mm3": 9445509,
+          "datum_origin_um": [-8000, 0, 3000],
+          "datum_diagnostic": null,
+          "floors": [
+            {"copy": 1, "name": "face:revolve.0000000000007.side.0000000000003/inst.0000000000008.1/gen.0000000000008[face:revolve.0000000000007.side.0000000000003/inst.0000000000008.1]", "role": "counterbore_floor.copy.1"},
+            {"copy": 2, "name": "face:revolve.0000000000007.side.0000000000003/inst.0000000000008.2/gen.0000000000008.1[face:revolve.0000000000007.side.0000000000003/inst.0000000000008.2]", "role": "counterbore_floor.copy.2"},
+            {"copy": 3, "name": "face:revolve.0000000000007.side.0000000000003/inst.0000000000008.3/gen.0000000000008.2[face:revolve.0000000000007.side.0000000000003/inst.0000000000008.3]", "role": "counterbore_floor.copy.3"}
+          ]
+        }
+      },
+      {
+        "name": "roll_back_to_pattern_instances",
+        "client": null,
+        "command": {"set_rollback": {"at": 7, "part": "0000000000001"}},
+        "native_history": [10, 3, 4, 5, 6, 7, 11, 8, 9],
+        "native_rollback": 7,
+        "touched": [{"part": "0000000000001"}],
+        "evaluation": {
+          "outcomes": [[10, "cached"], [3, "cached"], [4, "cached"], [5, "cached"], [6, "cached"], [7, "cached"], [11, "cached"], [8, "rolled_back"], [9, "rolled_back"]],
+          "volume_milli_mm3": null,
+          "datum_origin_um": null,
+          "datum_diagnostic": null,
+          "floors": []
+        }
+      },
+      {
+        "name": "move_unused_beyond_marker",
+        "client": null,
+        "command": {"group": {"commands": [{"reorder_feature": {"feature": "000000000000B", "to": 7}}, {"set_rollback": {"at": 6, "part": "0000000000001"}}], "label": "Move unused feature and keep the cutoff at the pattern"}},
+        "native_history": [10, 3, 4, 5, 6, 7, 8, 11, 9],
+        "native_rollback": 6,
+        "touched": [{"part": "0000000000001"}, {"feature": "000000000000B"}],
+        "evaluation": {
+          "outcomes": [[10, "cached"], [3, "cached"], [4, "cached"], [5, "cached"], [6, "cached"], [7, "cached"], [8, "rolled_back"], [11, "rolled_back"], [9, "rolled_back"]],
+          "volume_milli_mm3": null,
+          "datum_origin_um": null,
+          "datum_diagnostic": null,
+          "floors": []
+        }
+      },
+      {
+        "name": "move_unused_into_prefix",
+        "client": null,
+        "command": {"group": {"commands": [{"reorder_feature": {"feature": "000000000000B", "to": 6}}, {"set_rollback": {"at": 7, "part": "0000000000001"}}], "label": "Move unused feature and keep the cutoff at the pattern"}},
+        "native_history": [10, 3, 4, 5, 6, 7, 11, 8, 9],
+        "native_rollback": 7,
+        "touched": [{"part": "0000000000001"}, {"feature": "000000000000B"}],
+        "evaluation": {
+          "outcomes": [[10, "cached"], [3, "cached"], [4, "cached"], [5, "cached"], [6, "cached"], [7, "cached"], [11, "cached"], [8, "rolled_back"], [9, "rolled_back"]],
+          "volume_milli_mm3": null,
+          "datum_origin_um": null,
+          "datum_diagnostic": null,
+          "floors": []
+        }
+      },
+      {
+        "name": "restore_head",
+        "client": null,
+        "command": {"set_rollback": {"at": null, "part": "0000000000001"}},
+        "native_history": [10, 3, 4, 5, 6, 7, 11, 8, 9],
+        "native_rollback": null,
+        "touched": [{"part": "0000000000001"}],
+        "evaluation": {
+          "outcomes": [[10, "cached"], [3, "cached"], [4, "cached"], [5, "cached"], [6, "cached"], [7, "cached"], [11, "cached"], [8, "cached"], [9, "cached"]],
+          "volume_milli_mm3": 9445509,
+          "datum_origin_um": [-8000, 0, 3000],
+          "datum_diagnostic": null,
+          "floors": [
+            {"copy": 1, "name": "face:revolve.0000000000007.side.0000000000003/inst.0000000000008.1/gen.0000000000008[face:revolve.0000000000007.side.0000000000003/inst.0000000000008.1]", "role": "counterbore_floor.copy.1"},
+            {"copy": 2, "name": "face:revolve.0000000000007.side.0000000000003/inst.0000000000008.2/gen.0000000000008.1[face:revolve.0000000000007.side.0000000000003/inst.0000000000008.2]", "role": "counterbore_floor.copy.2"},
+            {"copy": 3, "name": "face:revolve.0000000000007.side.0000000000003/inst.0000000000008.3/gen.0000000000008.2[face:revolve.0000000000007.side.0000000000003/inst.0000000000008.3]", "role": "counterbore_floor.copy.3"}
+          ]
+        }
+      },
+      {
+        "name": "remove_unused",
+        "client": null,
+        "command": {"delete_feature": {"feature": "000000000000B"}},
+        "native_history": [10, 3, 4, 5, 6, 7, 8, 9],
+        "native_rollback": null,
+        "touched": [{"part": "0000000000001"}, {"feature": "000000000000B"}],
+        "evaluation": {
+          "outcomes": [[10, "cached"], [3, "cached"], [4, "cached"], [5, "cached"], [6, "cached"], [7, "cached"], [8, "cached"], [9, "cached"]],
+          "volume_milli_mm3": 9445509,
+          "datum_origin_um": [-8000, 0, 3000],
+          "datum_diagnostic": null,
+          "floors": [
+            {"copy": 1, "name": "face:revolve.0000000000007.side.0000000000003/inst.0000000000008.1/gen.0000000000008[face:revolve.0000000000007.side.0000000000003/inst.0000000000008.1]", "role": "counterbore_floor.copy.1"},
+            {"copy": 2, "name": "face:revolve.0000000000007.side.0000000000003/inst.0000000000008.2/gen.0000000000008.1[face:revolve.0000000000007.side.0000000000003/inst.0000000000008.2]", "role": "counterbore_floor.copy.2"},
+            {"copy": 3, "name": "face:revolve.0000000000007.side.0000000000003/inst.0000000000008.3/gen.0000000000008.2[face:revolve.0000000000007.side.0000000000003/inst.0000000000008.3]", "role": "counterbore_floor.copy.3"}
+          ]
+        }
+      }
+    ]
+  },
+  "projection": {
+    "pattern_native_feature": 8,
+    "datum_native_feature": 9,
+    "source_hole_native_feature": 7,
+    "source_plate_native_feature": 4,
+    "independent_native_feature": 10,
+    "inserted_native_feature": 11,
+    "pattern_feature": 20,
+    "cut_feature": 30,
+    "datum_feature": 40,
+    "source_feature": 10,
+    "independent_feature": 90,
+    "inserted_feature": 95,
+    "lineage": {"root_role": "source.counterbore_floor", "instance_role_prefix": "counterbore_floor.copy.", "first_pattern_copy": 1, "last_pattern_copy": "count - 1", "entity_id_stride": 100},
+    "projected_loss": {"copy": 3, "missing_role": {"feature": 20, "role": "counterbore_floor.copy.3"}, "reference": 403, "candidates": [], "at": 20, "last_matched": null}
+  },
+  "portable": {
+    "features": [
+      {"id": 90, "evaluator": "independent", "dependencies": [], "parameters": {}, "references": {}},
+      {"id": 10, "evaluator": "source", "dependencies": [], "parameters": {"counterbore_diameter_um": 8000}, "references": {}},
+      {"id": 20, "evaluator": "pattern", "dependencies": [10], "parameters": {"count": 5}, "references": {}},
+      {"id": 30, "evaluator": "cut", "dependencies": [10, 20], "parameters": {}, "references": {}},
+      {"id": 40, "evaluator": "datum", "dependencies": [], "parameters": {}, "references": {"plane": {"id": 403, "recipe": {"expected_kind": "face", "producer": 30, "path": {"relation": "generated_from_role", "source": {"feature": 20, "role": "counterbore_floor.copy.3"}}}}}}
+    ],
+    "inserted_feature": {"id": 95, "evaluator": "independent", "dependencies": [], "parameters": {}, "references": {}},
+    "transitions": [
+      {
+        "name": "initial",
+        "action": {"kind": "build"},
+        "expected": {
+          "revision": 1,
+          "authored_order": [90, 10, 20, 30, 40],
+          "rollback_marker": null,
+          "suppressed": [],
+          "pending_dirty_roots": [10, 20, 30, 40, 90],
+          "dirty_roots": [],
+          "affected": [10, 20, 30, 40, 90],
+          "calls": [10, 20, 30, 40, 90],
+          "statuses": {"10": {"kind": "current", "revision": 1}, "20": {"kind": "current", "revision": 1}, "30": {"kind": "current", "revision": 1}, "40": {"kind": "current", "revision": 1}, "90": {"kind": "current", "revision": 1}},
+          "claims": [{"consumer": 40, "name": "plane", "reference": 403, "producer": {"producer": 30, "revision": 1}, "source": {"feature": 20, "role": "counterbore_floor.copy.3"}, "candidates": [103], "outcome": {"kind": "resolved", "entity": {"result": {"producer": 30, "revision": 1}, "entity": 103}}}]
+        }
+      },
+      {
+        "name": "browse_pattern",
+        "action": {"kind": "browse", "through": 30},
+        "expected": {
+          "revision": 1,
+          "authored_order": [90, 10, 20, 30, 40],
+          "rollback_marker": null,
+          "suppressed": [],
+          "pending_dirty_roots": [],
+          "dirty_roots": [],
+          "affected": [],
+          "calls": [],
+          "statuses": {"10": {"kind": "current", "revision": 1}, "20": {"kind": "current", "revision": 1}, "30": {"kind": "current", "revision": 1}, "40": {"kind": "current", "revision": 1}, "90": {"kind": "current", "revision": 1}},
+          "claims": []
+        }
+      },
+      {
+        "name": "pick_copy_3",
+        "action": {"kind": "pick", "copy": 3},
+        "expected": {
+          "revision": 1,
+          "authored_order": [90, 10, 20, 30, 40],
+          "rollback_marker": null,
+          "suppressed": [],
+          "pending_dirty_roots": [],
+          "dirty_roots": [],
+          "affected": [],
+          "calls": [],
+          "statuses": {"10": {"kind": "current", "revision": 1}, "20": {"kind": "current", "revision": 1}, "30": {"kind": "current", "revision": 1}, "40": {"kind": "current", "revision": 1}, "90": {"kind": "current", "revision": 1}},
+          "claims": []
+        }
+      },
+      {
+        "name": "request_shared_diameter",
+        "action": {"kind": "request_shared_edit", "feature": 10, "parameter": "counterbore_diameter_um", "value": 8500, "comment": "Widen counterbore floor on copy 3.", "confirmation": "Change the shared counterbore diameter for every copy?"},
+        "expected": {
+          "revision": 1,
+          "authored_order": [90, 10, 20, 30, 40],
+          "rollback_marker": null,
+          "suppressed": [],
+          "pending_dirty_roots": [],
+          "dirty_roots": [],
+          "affected": [],
+          "calls": [],
+          "statuses": {"10": {"kind": "current", "revision": 1}, "20": {"kind": "current", "revision": 1}, "30": {"kind": "current", "revision": 1}, "40": {"kind": "current", "revision": 1}, "90": {"kind": "current", "revision": 1}},
+          "claims": []
+        }
+      },
+      {
+        "name": "approve_shared_diameter",
+        "action": {"kind": "approve_shared_edit"},
+        "expected": {
+          "revision": 2,
+          "authored_order": [90, 10, 20, 30, 40],
+          "rollback_marker": null,
+          "suppressed": [],
+          "pending_dirty_roots": [10],
+          "dirty_roots": [],
+          "affected": [10, 20, 30, 40],
+          "calls": [10, 20, 30, 40],
+          "statuses": {"10": {"kind": "current", "revision": 2}, "20": {"kind": "current", "revision": 2}, "30": {"kind": "current", "revision": 2}, "40": {"kind": "current", "revision": 2}, "90": {"kind": "current", "revision": 1}},
+          "claims": [{"consumer": 40, "name": "plane", "reference": 403, "producer": {"producer": 30, "revision": 2}, "source": {"feature": 20, "role": "counterbore_floor.copy.3"}, "candidates": [203], "outcome": {"kind": "resolved", "entity": {"result": {"producer": 30, "revision": 2}, "entity": 203}}}]
+        }
+      },
+      {
+        "name": "remove_copy_3",
+        "action": {"kind": "set_parameter", "feature": 20, "parameter": "count", "value": 2},
+        "expected": {
+          "revision": 3,
+          "authored_order": [90, 10, 20, 30, 40],
+          "rollback_marker": null,
+          "suppressed": [],
+          "pending_dirty_roots": [20],
+          "dirty_roots": [40],
+          "affected": [20, 30, 40],
+          "calls": [20, 30],
+          "statuses": {"10": {"kind": "current", "revision": 2}, "20": {"kind": "current", "revision": 3}, "30": {"kind": "current", "revision": 3}, "40": {"kind": "blocked", "stale_revision": 2, "reason": {"kind": "unresolved_reference", "name": "plane"}}, "90": {"kind": "current", "revision": 1}},
+          "claims": [{"consumer": 40, "name": "plane", "reference": 403, "producer": {"producer": 30, "revision": 3}, "source": {"feature": 20, "role": "counterbore_floor.copy.3"}, "candidates": [], "outcome": {"kind": "lost", "at": 20, "last_matched": null}}]
+        }
+      },
+      {
+        "name": "repair_to_copy_1",
+        "action": {"kind": "set_reference", "feature": 40, "input": "plane", "copy": 1},
+        "expected": {
+          "revision": 4,
+          "authored_order": [90, 10, 20, 30, 40],
+          "rollback_marker": null,
+          "suppressed": [],
+          "pending_dirty_roots": [40],
+          "dirty_roots": [],
+          "affected": [40],
+          "calls": [40],
+          "statuses": {"10": {"kind": "current", "revision": 2}, "20": {"kind": "current", "revision": 3}, "30": {"kind": "current", "revision": 3}, "40": {"kind": "current", "revision": 4}, "90": {"kind": "current", "revision": 1}},
+          "claims": [{"consumer": 40, "name": "plane", "reference": 403, "producer": {"producer": 30, "revision": 3}, "source": {"feature": 20, "role": "counterbore_floor.copy.1"}, "candidates": [301], "outcome": {"kind": "resolved", "entity": {"result": {"producer": 30, "revision": 3}, "entity": 301}}}]
+        }
+      },
+      {
+        "name": "restore_copy_3",
+        "action": {"kind": "set_parameter", "feature": 20, "parameter": "count", "value": 4},
+        "expected": {
+          "revision": 5,
+          "authored_order": [90, 10, 20, 30, 40],
+          "rollback_marker": null,
+          "suppressed": [],
+          "pending_dirty_roots": [20],
+          "dirty_roots": [],
+          "affected": [20, 30, 40],
+          "calls": [20, 30, 40],
+          "statuses": {"10": {"kind": "current", "revision": 2}, "20": {"kind": "current", "revision": 5}, "30": {"kind": "current", "revision": 5}, "40": {"kind": "current", "revision": 5}, "90": {"kind": "current", "revision": 1}},
+          "claims": [{"consumer": 40, "name": "plane", "reference": 403, "producer": {"producer": 30, "revision": 5}, "source": {"feature": 20, "role": "counterbore_floor.copy.1"}, "candidates": [501], "outcome": {"kind": "resolved", "entity": {"result": {"producer": 30, "revision": 5}, "entity": 501}}}]
+        }
+      },
+      {
+        "name": "save_reload",
+        "action": {"kind": "save_reload"},
+        "expected": {
+          "revision": 5,
+          "authored_order": [90, 10, 20, 30, 40],
+          "rollback_marker": null,
+          "suppressed": [],
+          "pending_dirty_roots": [],
+          "dirty_roots": [],
+          "affected": [],
+          "calls": [],
+          "statuses": {"10": {"kind": "current", "revision": 2}, "20": {"kind": "current", "revision": 5}, "30": {"kind": "current", "revision": 5}, "40": {"kind": "current", "revision": 5}, "90": {"kind": "current", "revision": 1}},
+          "claims": []
+        },
+        "fresh": {
+          "revision": 1,
+          "pending_dirty_roots": [10, 20, 30, 40, 90],
+          "dirty_roots": [],
+          "affected": [10, 20, 30, 40, 90],
+          "calls": [10, 20, 30, 40, 90],
+          "statuses": {"10": {"kind": "current", "revision": 1}, "20": {"kind": "current", "revision": 1}, "30": {"kind": "current", "revision": 1}, "40": {"kind": "current", "revision": 1}, "90": {"kind": "current", "revision": 1}},
+          "claims": [{"consumer": 40, "name": "plane", "reference": 403, "producer": {"producer": 30, "revision": 1}, "source": {"feature": 20, "role": "counterbore_floor.copy.1"}, "candidates": [101], "outcome": {"kind": "resolved", "entity": {"result": {"producer": 30, "revision": 1}, "entity": 101}}}]
+        }
+      },
+      {
+        "name": "insert_unused",
+        "action": {"kind": "insert", "feature": 95, "index": 3},
+        "expected": {
+          "revision": 6,
+          "authored_order": [90, 10, 20, 95, 30, 40],
+          "rollback_marker": null,
+          "suppressed": [],
+          "pending_dirty_roots": [95],
+          "dirty_roots": [],
+          "affected": [95],
+          "calls": [95],
+          "statuses": {"10": {"kind": "current", "revision": 2}, "20": {"kind": "current", "revision": 5}, "30": {"kind": "current", "revision": 5}, "40": {"kind": "current", "revision": 5}, "90": {"kind": "current", "revision": 1}, "95": {"kind": "current", "revision": 6}},
+          "claims": []
+        }
+      },
+      {
+        "name": "move_unused_before_pattern",
+        "action": {"kind": "reorder", "feature": 95, "index": 2},
+        "expected": {
+          "revision": 6,
+          "authored_order": [90, 10, 95, 20, 30, 40],
+          "rollback_marker": null,
+          "suppressed": [],
+          "pending_dirty_roots": [],
+          "dirty_roots": [],
+          "affected": [],
+          "calls": [],
+          "statuses": {"10": {"kind": "current", "revision": 2}, "20": {"kind": "current", "revision": 5}, "30": {"kind": "current", "revision": 5}, "40": {"kind": "current", "revision": 5}, "90": {"kind": "current", "revision": 1}, "95": {"kind": "current", "revision": 6}},
+          "claims": []
+        }
+      },
+      {
+        "name": "suppress_cut",
+        "action": {"kind": "set_suppressed", "feature": 30, "suppressed": true},
+        "expected": {
+          "revision": 7,
+          "authored_order": [90, 10, 95, 20, 30, 40],
+          "rollback_marker": null,
+          "suppressed": [30],
+          "pending_dirty_roots": [],
+          "dirty_roots": [40],
+          "affected": [30, 40],
+          "calls": [],
+          "statuses": {"10": {"kind": "current", "revision": 2}, "20": {"kind": "current", "revision": 5}, "30": {"kind": "suppressed", "stale_revision": 5}, "40": {"kind": "blocked", "stale_revision": 5, "reason": {"kind": "upstream", "features": [30]}}, "90": {"kind": "current", "revision": 1}, "95": {"kind": "current", "revision": 6}},
+          "claims": []
+        }
+      },
+      {
+        "name": "restore_cut",
+        "action": {"kind": "set_suppressed", "feature": 30, "suppressed": false},
+        "expected": {
+          "revision": 8,
+          "authored_order": [90, 10, 95, 20, 30, 40],
+          "rollback_marker": null,
+          "suppressed": [],
+          "pending_dirty_roots": [40],
+          "dirty_roots": [],
+          "affected": [30, 40],
+          "calls": [30, 40],
+          "statuses": {"10": {"kind": "current", "revision": 2}, "20": {"kind": "current", "revision": 5}, "30": {"kind": "current", "revision": 8}, "40": {"kind": "current", "revision": 8}, "90": {"kind": "current", "revision": 1}, "95": {"kind": "current", "revision": 6}},
+          "claims": [{"consumer": 40, "name": "plane", "reference": 403, "producer": {"producer": 30, "revision": 8}, "source": {"feature": 20, "role": "counterbore_floor.copy.1"}, "candidates": [801], "outcome": {"kind": "resolved", "entity": {"result": {"producer": 30, "revision": 8}, "entity": 801}}}]
+        }
+      },
+      {
+        "name": "roll_back_to_pattern_instances",
+        "action": {"kind": "set_rollback", "marker": 20},
+        "expected": {
+          "revision": 9,
+          "authored_order": [90, 10, 95, 20, 30, 40],
+          "rollback_marker": 20,
+          "suppressed": [],
+          "pending_dirty_roots": [],
+          "dirty_roots": [],
+          "affected": [30, 40],
+          "calls": [],
+          "statuses": {"10": {"kind": "current", "revision": 2}, "20": {"kind": "current", "revision": 5}, "30": {"kind": "beyond_rollback", "stale_revision": 8}, "40": {"kind": "beyond_rollback", "stale_revision": 8}, "90": {"kind": "current", "revision": 1}, "95": {"kind": "current", "revision": 6}},
+          "claims": []
+        }
+      },
+      {
+        "name": "move_unused_beyond_marker",
+        "action": {"kind": "reorder", "feature": 95, "index": 3},
+        "expected": {
+          "revision": 10,
+          "authored_order": [90, 10, 20, 95, 30, 40],
+          "rollback_marker": 20,
+          "suppressed": [],
+          "pending_dirty_roots": [],
+          "dirty_roots": [],
+          "affected": [95],
+          "calls": [],
+          "statuses": {"10": {"kind": "current", "revision": 2}, "20": {"kind": "current", "revision": 5}, "30": {"kind": "beyond_rollback", "stale_revision": 8}, "40": {"kind": "beyond_rollback", "stale_revision": 8}, "90": {"kind": "current", "revision": 1}, "95": {"kind": "beyond_rollback", "stale_revision": 6}},
+          "claims": []
+        }
+      },
+      {
+        "name": "move_unused_into_prefix",
+        "action": {"kind": "reorder", "feature": 95, "index": 2},
+        "expected": {
+          "revision": 11,
+          "authored_order": [90, 10, 95, 20, 30, 40],
+          "rollback_marker": 20,
+          "suppressed": [],
+          "pending_dirty_roots": [],
+          "dirty_roots": [],
+          "affected": [95],
+          "calls": [95],
+          "statuses": {"10": {"kind": "current", "revision": 2}, "20": {"kind": "current", "revision": 5}, "30": {"kind": "beyond_rollback", "stale_revision": 8}, "40": {"kind": "beyond_rollback", "stale_revision": 8}, "90": {"kind": "current", "revision": 1}, "95": {"kind": "current", "revision": 11}},
+          "claims": []
+        }
+      },
+      {
+        "name": "restore_head",
+        "action": {"kind": "set_rollback", "marker": null},
+        "expected": {
+          "revision": 12,
+          "authored_order": [90, 10, 95, 20, 30, 40],
+          "rollback_marker": null,
+          "suppressed": [],
+          "pending_dirty_roots": [],
+          "dirty_roots": [],
+          "affected": [30, 40],
+          "calls": [30, 40],
+          "statuses": {"10": {"kind": "current", "revision": 2}, "20": {"kind": "current", "revision": 5}, "30": {"kind": "current", "revision": 12}, "40": {"kind": "current", "revision": 12}, "90": {"kind": "current", "revision": 1}, "95": {"kind": "current", "revision": 11}},
+          "claims": [{"consumer": 40, "name": "plane", "reference": 403, "producer": {"producer": 30, "revision": 12}, "source": {"feature": 20, "role": "counterbore_floor.copy.1"}, "candidates": [1201], "outcome": {"kind": "resolved", "entity": {"result": {"producer": 30, "revision": 12}, "entity": 1201}}}]
+        }
+      },
+      {
+        "name": "remove_unused",
+        "action": {"kind": "remove", "feature": 95},
+        "expected": {
+          "revision": 12,
+          "authored_order": [90, 10, 20, 30, 40],
+          "rollback_marker": null,
+          "suppressed": [],
+          "pending_dirty_roots": [],
+          "dirty_roots": [],
+          "affected": [],
+          "calls": [],
+          "statuses": {"10": {"kind": "current", "revision": 2}, "20": {"kind": "current", "revision": 5}, "30": {"kind": "current", "revision": 12}, "40": {"kind": "current", "revision": 12}, "90": {"kind": "current", "revision": 1}},
+          "claims": []
+        }
+      }
+    ],
+    "invalid_edits": [
+      {"at": "move_unused_before_pattern", "action": {"kind": "insert", "feature": 95, "index": 2}, "error": {"kind": "duplicate_feature", "feature": 95}},
+      {"at": "restore_copy_3", "action": {"kind": "insert", "feature": 95, "index": 6}, "error": {"kind": "position_out_of_bounds", "index": 6, "len": 5}},
+      {"at": "restore_copy_3", "action": {"kind": "insert", "feature": 95, "index": 3, "dependencies": [999]}, "error": {"kind": "unknown_dependency", "feature": 95, "dependency": 999}},
+      {"at": "move_unused_before_pattern", "action": {"kind": "reorder", "feature": 95, "index": 6}, "error": {"kind": "position_out_of_bounds", "index": 6, "len": 6}},
+      {"at": "move_unused_before_pattern", "action": {"kind": "reorder", "feature": 40, "index": 3}, "error": {"kind": "order_violation", "feature": 40, "dependency": 30}},
+      {"at": "roll_back_to_pattern_instances", "action": {"kind": "reorder", "feature": 40, "index": 4}, "error": {"kind": "order_violation", "feature": 40, "dependency": 30}},
+      {"at": "roll_back_to_pattern_instances", "action": {"kind": "remove", "feature": 20}, "error": {"kind": "rollback_marker", "feature": 20}},
+      {"at": "restore_head", "action": {"kind": "remove", "feature": 10}, "error": {"kind": "unknown_dependency", "feature": 20, "dependency": 10}},
+      {"at": "restore_head", "action": {"kind": "remove", "feature": 30}, "error": {"kind": "unknown_dependency", "feature": 40, "dependency": 30}},
+      {"at": "repair_to_copy_1", "action": {"kind": "set_reference", "feature": 40, "input": "plane", "copy": 1, "producer": 999}, "error": {"kind": "unknown_dependency", "feature": 40, "dependency": 999}},
+      {"at": "insert_unused", "action": {"kind": "set_reference", "feature": 40, "input": "plane", "copy": 1, "producer": 95}, "error": {"kind": "order_violation", "feature": 40, "dependency": 95}, "setup": {"kind": "reorder", "feature": 95, "index": 5}}
+    ],
+    "additional_cases": {
+      "unchanged_recipe": {
+        "after": "repair_to_copy_1",
+        "action": {"kind": "set_reference", "feature": 40, "input": "plane", "copy": 1},
+        "expected": {"revision": 4, "authored_order": [90, 10, 20, 30, 40], "rollback_marker": null, "suppressed": [], "pending_dirty_roots": [], "dirty_roots": [], "affected": [], "calls": [], "statuses": {"10": {"kind": "current", "revision": 2}, "20": {"kind": "current", "revision": 3}, "30": {"kind": "current", "revision": 3}, "40": {"kind": "current", "revision": 4}, "90": {"kind": "current", "revision": 1}}, "claims": []}
+      },
+      "interrupted_removal": {
+        "after": "restore_head",
+        "actions": [{"kind": "remove", "feature": 95}, {"kind": "set_parameter", "feature": 90, "parameter": "value", "value": 1}],
+        "interrupted": {"revision": 12, "feature": 90, "calls": [90], "pending_dirty_roots": [90], "committed_result_95": 11},
+        "retry": {"revision": 13, "authored_order": [90, 10, 20, 30, 40], "rollback_marker": null, "suppressed": [], "pending_dirty_roots": [90], "dirty_roots": [], "affected": [90], "calls": [90], "statuses": {"10": {"kind": "current", "revision": 2}, "20": {"kind": "current", "revision": 5}, "30": {"kind": "current", "revision": 12}, "40": {"kind": "current", "revision": 12}, "90": {"kind": "current", "revision": 13}}, "claims": []}
+      }
+    }
+  }
+}
