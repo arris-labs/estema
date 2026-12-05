@@ -11,8 +11,8 @@ use serde_json::Value;
 
 use super::parameters;
 use super::records::{
-    EntityRef, Generated, NamedReference, ReferenceProblem, ReferenceReport, ResultRecord,
-    Signature,
+    EntityRef, Generated, NamedReference, ReferenceProblem, ReferenceRecipe, ReferenceReport,
+    ResultRecord, Signature, reference_error,
 };
 use super::{extract_dict, graph_error};
 use crate::runtime as core;
@@ -28,6 +28,12 @@ create_exception!(
     RebuildError,
     PyRuntimeError,
     "A rebuild that could not commit."
+);
+create_exception!(
+    estema,
+    GraphRecordError,
+    PyValueError,
+    "An invalid or unsupported authored graph JSON record."
 );
 
 type CoreFeature = core::Feature<u64, Value, String>;
@@ -379,6 +385,34 @@ impl Runtime {
         Ok(Self { inner: Some(inner) })
     }
 
+    /// Load a v1 authored graph at revision zero with empty result caches.
+    #[staticmethod]
+    fn load(record: &str) -> PyResult<Self> {
+        let graph = serde_json::from_str(record)
+            .map_err(|error| GraphRecordError::new_err(("invalid_json", error.to_string())))?;
+        let inner = CoreRuntime::from_authored_graph(graph).map_err(|error| match error {
+            core::AuthoredGraphLoadError::UnsupportedVersion { version } => {
+                GraphRecordError::new_err(("unsupported_version", version))
+            }
+            core::AuthoredGraphLoadError::Edit(error) => edit_error(error),
+        })?;
+        Ok(Self { inner: Some(inner) })
+    }
+
+    /// Save the authored graph, including pending edits, as v1 JSON text.
+    fn save(&self) -> PyResult<String> {
+        serde_json::to_string(&self.core()?.authored_graph())
+            .map_err(|error| GraphRecordError::new_err(("encode_error", error.to_string())))
+    }
+
+    /// Resolve a standalone recipe against the committed current results.
+    fn resolve(&self, reference: String, recipe: ReferenceRecipe) -> PyResult<ReferenceReport> {
+        self.core()?
+            .resolve(reference, &recipe.0)
+            .map(Into::into)
+            .map_err(reference_error)
+    }
+
     #[getter]
     fn authored_order(&self) -> PyResult<Vec<u64>> {
         Ok(self.core()?.authored_order().to_vec())
@@ -544,6 +578,10 @@ fn evaluate(
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("EditError", module.py().get_type::<EditError>())?;
     module.add("RebuildError", module.py().get_type::<RebuildError>())?;
+    module.add(
+        "GraphRecordError",
+        module.py().get_type::<GraphRecordError>(),
+    )?;
     module.add_class::<Feature>()?;
     module.add_class::<CachedResult>()?;
     module.add_class::<EvaluationSuccess>()?;

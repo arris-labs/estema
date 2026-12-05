@@ -56,7 +56,7 @@ separate acceptance.
   runner at `tools/check-python.sh` and tests at
   `tests/python/test_runtime.py`. Run `tools/check-python.sh -k runtime`
   and `cargo clippy --locked -p estema --all-targets --features python -- -D warnings`.
-- [ ] Step 2 **[2]** — Bind historical capture, standalone replay and
+- [x] Step 2 **[2]** — Bind historical capture, standalone replay and
   v1 graph save/load. Exercise signed and unsigned recipes, malformed
   records, and fresh evaluator binding. Add Python stubs and check their
   presence in the installed distribution. Write
@@ -130,6 +130,14 @@ separate acceptance.
 - Authored parameters use copied JSON values. Integer parameters fit in
   signed or unsigned 64-bit, float parameters are finite, and dict keys
   are strings. Cyclic and excessively nested containers are rejected.
+
+## Step 2 binding contract
+
+The [Python runtime ADR](../adr/0005-python-runtime.md) records the
+public API and record fields. Use `capture_reference(pick, records)`
+with retained records keyed by producer and `runtime.resolve(reference,
+recipe)` with committed current results. `runtime.save()` returns v1 JSON
+text and `Runtime.load(record)` starts with empty caches.
 
 ## Docs to update on completion
 

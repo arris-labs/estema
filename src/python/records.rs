@@ -1,10 +1,32 @@
 use std::collections::BTreeMap;
 
+use pyo3::create_exception;
+use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 
 use super::extract_dict;
 use crate::reference;
+
+create_exception!(
+    estema,
+    ReferenceRecordError,
+    PyValueError,
+    "A reference operation could not use the supplied results."
+);
+
+pub(super) fn reference_error(error: reference::ReferenceError<u64>) -> PyErr {
+    ReferenceRecordError::new_err((ReferenceProblem::from(error),))
+}
+
+/// Capture a persistent recipe using retained records keyed by producer ID.
+#[pyfunction]
+fn capture_reference(pick: EntityRef, records: &Bound<'_, PyDict>) -> PyResult<ReferenceRecipe> {
+    let records: BTreeMap<u64, ResultRecord> = extract_dict(records)?;
+    reference::capture_reference(pick.into(), |id| records.get(&id).map(|result| &result.0))
+        .map(ReferenceRecipe)
+        .map_err(reference_error)
+}
 
 #[pyclass(module = "estema", name = "ResultScope", frozen, eq, get_all)]
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -448,5 +470,10 @@ pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<ProvenanceIssue>()?;
     module.add_class::<ReferenceProblem>()?;
     module.add_class::<ReferenceOutcome>()?;
-    module.add_class::<ReferenceReport>()
+    module.add_class::<ReferenceReport>()?;
+    module.add(
+        "ReferenceRecordError",
+        module.py().get_type::<ReferenceRecordError>(),
+    )?;
+    module.add_function(wrap_pyfunction!(capture_reference, module)?)
 }
