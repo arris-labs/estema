@@ -1,6 +1,6 @@
 # Idea: Authored activation
 
-- Status: Accepted (A). The [authored activation plan](../plans/authored-activation.md) implements the decision.
+- Status: Accepted (A) and implemented in Rust. The [authored activation ADR](../adr/0003-authored-activation.md) records the contract.
 - Raised: 2026-12-05
 - Prompt (verbatim from the human) — “$plan next thing”
 
@@ -8,9 +8,9 @@
 
 A CAD caller needs to suppress pad 20, inspect the model before the pad
 using the rollback marker, then restore the required input to fillet 30.
-The Rust runtime validates and schedules a fixed DAG and its rollback
-getter always returns `None`. It also lacks an edit entry point that can
-reject a new edge against a live graph and its cached results. [Runtime](../../src/runtime.rs)
+Before this change, the Rust runtime validated and scheduled a fixed DAG.
+Its rollback getter always returned `None`, and the runtime lacked an edit
+entry point to validate a new edge against a live graph with cached results.
 
 ## Constraints it runs into
 

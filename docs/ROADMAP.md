@@ -30,6 +30,14 @@ tests and doctests, the wasm core build and the installed-wheel README
 example passed. The [worked merge](DATA-MODEL.md#merged-continuations)
 records both saved references resolving to edge 84.
 
+Rust authored order, explicit dependency edits, suppression and inclusive
+rollback were verified at `d533fe089cfdbff610252df08b876a71415e48db`.
+The `authored_order`, `authored_dependencies`, `activation_suppression`
+and `activation_rollback` filters and `tools/check.sh` passed. The
+[worked activation](DATA-MODEL.md#authored-history-and-committed-results)
+and [activation decision](adr/0003-authored-activation.md) record the
+snapshot and edit behavior.
+
 ### Acceptance fixture — comment on an earlier operation
 
 1. In the mock, sketch 10 defines a 10 mm diameter, pad 20 produces its
@@ -64,13 +72,13 @@ performs zero parameter writes and evaluator calls.
 | [Cycle 1 assertion](../SEED.md#6-core-features-and-acceptance) | Verified so far | Remaining evidence |
 | --- | --- | --- |
 | Incremental equivalence | Diameter, radius-only, pad-only and no-op call counts. Incremental and fresh builds agree for the moved rim, the unique split and the merge of two rims into edge 84. Tied signatures and a deleted continuation block the fillet. | — |
-| Partial results and edits | A failed pad blocks the fillet while the independent feature updates. The runtime exposes stale outputs, preserves the snapshot on interruption and retries. A disconnected cycle is rejected before dispatch. | Suppression, restoration, rollback and atomic rejection of a cyclic authored edit. |
+| Partial results and edits | A failed or suppressed pad blocks the fillet while the independent feature updates. The runtime exposes stale outputs, preserves the snapshot on interruption and retries. Restoration and inclusive rollback dispatch only eligible features. Cyclic authored edits are rejected atomically at the head and in the inactive suffix. | — |
 | Persistence and checking | Signed and legacy recipe round-trips. The independent checker rejects false winners on unique and tied splits, a corrupt candidate list, swapped candidates and incorrect loss blame. It verifies both merge claims and rejects corrupt claims, including a formerly resolved claim after removal of its origin row. | Save and reload the authored graph, then reproduce the full sweep with fresh evaluators. |
 | Runtime parity | Shuffled graph input in Rust, the wasm core build, and the 0.1.0 planner example in an installed Python wheel. | Python replay, native/wasm report digest parity and a weak-provenance adapter. |
 | Consumer adapters | Geometry-free test adapter. | Arris bolt-pattern wall tracking and a named corpus selection that consumes a Laman sketch. |
 
-Next, exercise suppression, restoration and rollback across the producer,
-and verify that a cyclic authored edit is rejected atomically.
+Next, save and reload the authored graph, bind fresh evaluators, and
+reproduce the reference sweep.
 
 ## Cycle 2 — the consumer gate
 

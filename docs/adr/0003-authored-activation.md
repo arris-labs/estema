@@ -1,6 +1,7 @@
 # 0003 Authored order and activation
 
-Accepted for Cycle 1. [Maintainer decision](../ideas/authored-activation.md#decision)
+Accepted for Cycle 1 and implemented in the Rust runtime.
+[Maintainer decision](../ideas/authored-activation.md#decision)
 
 ## Question
 

@@ -10,15 +10,16 @@
   struct literals without signature data, add `signatures: Default::default()`
   to `EvaluationOutput` and `ResultRecord` and `signature: None` to
   `ReferenceRecipe`.
-- Rebuild a fixed Rust feature graph with keyed evaluators, cached results,
+- Rebuild a Rust feature graph with keyed evaluators, cached results,
   parameter edits and named inputs resolved from reference recipes.
 - Supply the feature history order with `Runtime::new_ordered` and read it
   with `Runtime::authored_order`. `Runtime::new` derives history order from
   the planner. Ordered construction reports graph errors and precedence
   violations through `EditError`.
-- Replace explicit dependencies with `Runtime::set_dependencies`. Valid
-  changes rebuild the feature and its dependents. Graph or history order
-  errors preserve pending edits and committed results.
+- Replace explicit dependencies with `Runtime::set_dependencies`. A change
+  to the set of explicit edges schedules the feature and downstream
+  dependents for rebuild. Graph or history order errors preserve pending
+  edits and committed results.
 - Stage feature suppression with `Runtime::set_suppressed` and read the authored
   flag with `Runtime::is_suppressed`. Rebuild commits retain inactive outputs for
   display through `Runtime::stale_result`. Rust code that matches

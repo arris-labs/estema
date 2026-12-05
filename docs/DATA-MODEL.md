@@ -13,6 +13,35 @@ another scoped result and lists its outputs in the producer's inventory.
 To validate a record, the lookup supplies the upstream records named by
 its rows. [Reference source](../src/reference.rs)
 
+## Authored history and committed results
+
+The runtime stores the authored order, suppression flags and optional
+rollback marker alongside the feature records. Each dependency, including
+both prerequisites from a named reference, must precede the consumer in
+authored order. Replacing explicit dependencies validates the complete
+candidate graph before applying the edit. The runtime keeps the submitted
+dependency list and compares distinct edge sets for invalidation.
+
+A marker includes its own feature in the prefix. `None` selects the head.
+The authored getters reflect staged edits. A rebuild commits the new
+result view with the new activation state. The report uses
+`BeyondRollback` for the suffix and `Suppressed` for a suppressed feature
+within the prefix. Each status carries the revision of the last successful
+result when one exists. Active consumers with unavailable dependencies
+report `Blocked` with the missing IDs. Inactive outputs remain accessible
+through `stale_result` and reactivation evaluates the returning features
+and affected consumers.
+
+With authored order `[40, 10, 20, 30]`, moving the marker to 10 leaves
+the sketch and independent feature current. The pad and fillet become
+stale in a rebuild that dispatches no evaluator. Moving to 20 runs the
+pad, then selecting the head runs the fillet with edge 81 in the new pad
+scope. Suppressing 20 at the head blocks 30 on `[20]`. If 40 is also edited
+and its evaluator interrupts the rebuild, the prior result view remains
+current until retry commits the changes.
+[Activation decision](adr/0003-authored-activation.md) ·
+[Runtime tests](../tests/first_referenced_fillet.rs)
+
 ## Worked rebuild
 
 1. The caller retains sketch 10's record and pad 20's record from the

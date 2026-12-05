@@ -6,3 +6,4 @@ decisions and first open questions are in [SEED.md §9](../../SEED.md#9-decision
 
 - [0001: Capture and replay a generated reference](0001-generated-reference.md)
 - [0002: Compare signatures on a surviving split](0002-split-signature.md)
+- [0003: Authored order and activation](0003-authored-activation.md)
