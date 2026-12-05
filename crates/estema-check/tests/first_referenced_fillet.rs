@@ -1,6 +1,6 @@
 use estema::reference::{
     ProvenanceIssue, ReferenceError, ReferenceOutcome, ReferencePath, ReferenceRecipe,
-    ReferenceReport, ResultRecord,
+    ReferenceReport, ResultRecord, RoleRef, resolve_reference,
 };
 use estema_check::{CheckError, check_reference};
 
@@ -218,6 +218,105 @@ fn checks_split_winners_candidate_order_and_loss_blame() {
             );
         }
     }
+}
+
+#[test]
+fn merged_lineage_checks_both_claims_and_requires_each_origin() {
+    let mock = fixture::Mock::default();
+    let (runtime, report) = fixture::replay_merged_lineage(&mock);
+    let inputs = &runtime.feature(30).unwrap().references;
+    let claims = &report.references[&30];
+    let lookup = |id| runtime.current_result(id).map(|result| &result.record);
+    let sketch = lookup(10).unwrap();
+    let pad = lookup(20).unwrap();
+    let winner = fixture::expected::MERGED_WINNER;
+    let unrelated = fixture::expected::MERGED_UNRELATED_EDGE;
+    let [rim, other_rim] = fixture::MERGE_PICKS;
+
+    assert_eq!(claims.len(), fixture::MERGE_PICKS.len());
+    for ((name, reference, role, _), other_name) in [(rim, other_rim.0), (other_rim, rim.0)] {
+        let input = &inputs[name];
+        let claim = &claims[name];
+        let expected = ReferenceReport {
+            reference,
+            producer: pad.scope,
+            source: RoleRef {
+                feature: 10,
+                role: role.into(),
+            },
+            candidates: vec![winner],
+            outcome: ReferenceOutcome::Resolved {
+                entity: pad.scope.entity(winner),
+            },
+        };
+        assert_eq!(claim, &expected, "{name}");
+        let check = |claim| check_reference(&input.id, &input.recipe, lookup, claim);
+        assert_eq!(check(claim), Ok(()), "{name}");
+
+        let mismatch = Err(CheckError::Mismatch {
+            expected: Box::new(expected),
+        });
+        let mut wrong_winner = claim.clone();
+        wrong_winner.outcome = ReferenceOutcome::Resolved {
+            entity: pad.scope.entity(unrelated),
+        };
+        assert_eq!(check(&wrong_winner), mismatch, "{name}: unrelated winner");
+
+        let mut duplicate_candidate = claim.clone();
+        duplicate_candidate.candidates.push(winner);
+        assert_eq!(
+            check(&duplicate_candidate),
+            mismatch,
+            "{name}: duplicate candidate"
+        );
+
+        let mut wrong_source = claim.clone();
+        wrong_source.source = claims[other_name].source.clone();
+        assert_eq!(
+            check(&wrong_source),
+            mismatch,
+            "{name}: swapped source role"
+        );
+    }
+
+    let (other_name, other_reference, other_role, _) = other_rim;
+    let other_origin = sketch.scope.entity(sketch.roles[other_role]);
+    let mut one_origin = [sketch.clone(), pad.clone()];
+    one_origin[1]
+        .generated
+        .retain(|row| row.origin != other_origin);
+    assert_eq!(one_origin[1].generated.len() + 1, pad.generated.len());
+    let lookup = |id| fixture::find_result(&one_origin, id);
+    let expected_lost = ReferenceReport {
+        reference: other_reference,
+        producer: pad.scope,
+        source: RoleRef {
+            feature: 10,
+            role: other_role.into(),
+        },
+        candidates: vec![],
+        outcome: ReferenceOutcome::Lost {
+            at: 20,
+            last_matched: Some(other_origin),
+        },
+    };
+    for (name, expected) in [(rim.0, &claims[rim.0]), (other_name, &expected_lost)] {
+        let input = &inputs[name];
+        let replayed = resolve_reference(input.id, &input.recipe, lookup).unwrap();
+        assert_eq!(&replayed, expected, "{name}");
+        assert_eq!(
+            check_reference(&input.id, &input.recipe, lookup, &replayed),
+            Ok(()),
+            "{name}"
+        );
+    }
+    let input = &inputs[other_name];
+    assert_eq!(
+        check_reference(&input.id, &input.recipe, lookup, &claims[other_name]),
+        Err(CheckError::Mismatch {
+            expected: Box::new(expected_lost),
+        })
+    );
 }
 
 #[test]

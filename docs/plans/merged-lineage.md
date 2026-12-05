@@ -47,7 +47,7 @@ entry points. The existing ADRs cover the decision.
   the mock fillet receives both scoped inputs in one dispatch. Cover the
   runtime expectations below in a `merged_lineage` test.
   Run `cargo test --locked -p estema --test first_referenced_fillet merged_lineage`.
-- [ ] Step 2 **[2]** — Add a `merged_lineage` test in the
+- [x] Step 2 **[2]** — Add a `merged_lineage` test in the
   [checker suite](../../crates/estema-check/tests/first_referenced_fillet.rs).
   Check both runtime claims using the shared mock and the exact records
   used for replay. Exercise the claim corruptions and the one-origin
