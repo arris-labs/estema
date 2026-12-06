@@ -20,3 +20,9 @@
   and explain any breaking API or stored-data change and its migration.
   Release preparation verifies the package artifacts. Confirm the
   repository's publication mechanism before using a tag to publish.
+- The [release workflow](../../.github/workflows/release.yml) runs on
+  `v*` tags. The `crates-io` environment uses the
+  `CARGO_REGISTRY_TOKEN` secret and the `pypi` environment uses
+  `PYPI_API_TOKEN`. Each environment requires maintainer approval
+  after verification. To retry an existing tag, dispatch the workflow
+  from `main` with that tag and select the registries still pending.
