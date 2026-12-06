@@ -88,8 +88,8 @@ cargo test --locked --release --lib consumer_gate_timing -- --ignored --nocaptur
 tools/check.sh
 ```
 
-All seven commands passed on the reviewed Estema tip
-`34ec3a2ee294230274e5194e942346165b49bd70`. The ArriX source suite
+All seven commands passed for Cycle 2 closure at Estema
+`c4267e879a2c22a2917a577639fd6ff87f637b5d`. The ArriX source suite
 passed seven tests, including the recorder. The portable runtime replay
 passed five Rust tests and four installed-wheel Python tests. The
 independent checker replay passed its test, including rejection of
@@ -103,7 +103,7 @@ installed-wheel tests.
 | Canonical JSON of the ArriX source observations | `c475977aeb5ec67a83b0a18d6d9a87d39b4bac8c5145e2cad086c74a205cbdd2` |
 | Full native and Wasm reports | `fe12dcf6fca8cba2c7db5564c0de6fb828caf3d2f8ba300c5935c3e87250c31b` |
 
-The acceptance timing rerun used an AMD Ryzen 9 7950X on x86_64 Linux
+The closure timing run used an AMD Ryzen 9 7950X on x86_64 Linux
 7.0.0-44-generic, rustc 1.99.0 and Cargo's optimized release profile.
 Each value is the median of 1,000 wall-clock measurements after 100
 warm-up replays. The five dependency edges include the two implied by the
@@ -111,10 +111,10 @@ datum recipe. Suppression runs after insertion of independent feature 95.
 
 | Recorded transition | Authored features | Evaluator calls | Planning (ns) | Regeneration (ns) |
 | --- | ---: | --- | ---: | ---: |
-| Approve shared diameter | 5 | `[10, 20, 30, 40]` | 900 | 3,670 |
-| Lose copy 3 | 5 | `[20, 30]` | 880 | 1,830 |
-| Repair to copy 1 | 5 | `[40]` | 840 | 930 |
-| Suppress the cut | 6 | `[]` | 1,040 | 700 |
+| Approve shared diameter | 5 | `[10, 20, 30, 40]` | 870 | 3,580 |
+| Lose copy 3 | 5 | `[20, 30]` | 840 | 1,760 |
+| Repair to copy 1 | 5 | `[40]` | 850 | 860 |
+| Suppress the cut | 6 | `[]` | 990 | 700 |
 
 Planning covers graph validation, activation and affected-order
 construction. Regeneration covers report construction, reference

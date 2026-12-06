@@ -41,37 +41,29 @@ performs zero parameter writes and evaluator calls.
 
 ## Cycle 2 — the consumer gate
 
-Replay a recorded consumer session from historical pick through comment,
-edit and rebuild. Include a patterned hole: selecting instance 3 must
-preserve its instance role. If the catalogue exposes only a shared source
-diameter, the consumer can ask whether to change all instances before
-issuing an edit. Assert the selected role, affected feature IDs and
-evaluator calls so that a silently broadened edit fails the replay.
-
-Cover insertion, reorder, suppression, deletion and an explicit rollback
-marker move. For a split, replay the user's choice of a candidate and
-verify that the repaired reference survives the next regeneration. Check
-reports and evaluator call counts at each edit. Measure planning and
-regeneration separately before revisiting invalidation or scheduling.
+Closed. All seven acceptance commands passed at Estema
+`c4267e879a2c22a2917a577639fd6ff87f637b5d` against the pinned
+ArriX revision `72b6d4495e48f9fbb0e2962377d05734237c109d`.
+[Cycle 2 acceptance](../SEED.md#cycle-2--the-consumer-gate) ·
+[Commands, digests and timings](../tests/consumer/README.md#arrix-counterbore-replay)
 
 ### Evidence from the consumer-gate replay
 
-The seven replay acceptance commands passed at Estema
-`34ec3a2ee294230274e5194e942346165b49bd70` against the pinned
-ArriX revision `72b6d4495e48f9fbb0e2962377d05734237c109d`. The
-headless recorder observed the copy-3 pick and confirmation of the
-shared edit. Rust and the installed Python wheel replay loss of copy 3
-and explicit repair to copy 1, which remains selected through regrowth
-and save and reload. The same replay checks structural and activation
-edits, report details and evaluator calls. The independent checker
-rejects a substituted winner and incorrect loss blame. The shared gate
-passed, including matching native and Wasm reports. The timing run
-measured planning and regeneration separately for four transitions.
-[Commands, digests and timings](../tests/consumer/README.md#arrix-counterbore-replay) ·
+The headless ArriX recorder reproduced the historical pick of copy 3
+and approval of the shared diameter edit. Rust and the installed Python
+wheel replayed the loss of copy 3 and explicit repair to copy 1. Copy 1
+remained selected when copy 3 returned and after a fresh reload. The
+replay checked reports and evaluator calls for every edit, including
+insertion, reorder, suppression, unused-feature removal and rollback
+marker movement.
 [Worked replay](DATA-MODEL.md#worked-consumer-replay) ·
 [Structural edit and repair contract](adr/0006-structural-edits-and-reference-repair.md)
 
-This replay exercises loss after removing a pattern instance. Capture of
-a particular split piece and removal of a producer with live dependants
-remain open. Cycle 2 closure is tracked separately.
+The independent checker rejected substituted winners and incorrect loss
+blame. The shared gate passed with matching native and Wasm reports, and
+the timing run measured planning and regeneration separately for four
+transitions.
+
+Capture of a particular split piece and removal of a producer with live
+dependants remain open.
 [Open design work](DATA-MODEL.md#planned-work)
