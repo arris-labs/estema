@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.0
+
 - Rebuild feature graphs from Python with keyed evaluators, typed reports,
   parameter and dependency edits, suppression, and rollback. Read cached
   outputs and their provenance through current and stale result records.

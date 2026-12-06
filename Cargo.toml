@@ -1,6 +1,6 @@
 [package]
 name = "estema"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.85"
 description = "Deterministic feature graph regeneration planning for parametric CAD"
@@ -10,6 +10,7 @@ readme = "README.md"
 include = [
     "src/",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE-*",
     "pyproject.toml",
     "estema.pyi",

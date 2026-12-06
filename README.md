@@ -11,9 +11,9 @@ geometry kernel or sketch solver.
 
 ## Plan a rebuild
 
-Version 0.1.0 returns the changed features and their transitive dependents
-in deterministic dependency order. Changing feature 10 schedules features
-10 and 20.
+The planner returns changed features and their transitive dependents in
+deterministic dependency order. Changing feature 10 schedules features 10
+and 20.
 
 ```rust
 use estema::regeneration_order;
@@ -29,12 +29,10 @@ from estema import regeneration_order
 assert regeneration_order([(10, []), (20, [10]), (30, [])], [10]) == [10, 20]
 ```
 
-## Python runtime (unreleased)
+## Python runtime
 
-The Rust and Python runtimes on `main` rebuild feature graphs, replay
-historical picks, and support explicit reference repair.
-Run `python -m pip install .` from a checkout with Rust 1.85+ to try
-the Python runtime.
+Starting with 0.2.0, the Rust and Python runtimes rebuild feature graphs,
+replay historical picks, and support explicit reference repair.
 
 Bind callbacks by evaluator key. `save()` includes pending authored edits
 in the v1 JSON graph record. `load()` starts with empty result caches, so
