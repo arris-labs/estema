@@ -50,6 +50,7 @@ the tag or either registry version already exists.
    on each requested registry. Report the tag, run and registry links.
    If a job fails, diagnose it and retry only the registry still pending
    from the same tag. A GitHub Release is a separate step. When requested,
-   use the version's changelog section as its release notes.
+   set its title to the exact tag (for example, `v0.2.0`) and use the
+   version's changelog section as its release notes.
 
 `$ARGUMENTS`
