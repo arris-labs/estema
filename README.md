@@ -4,17 +4,23 @@ Estema is a Rust library with Python bindings for parametric CAD history. It
 works with caller-supplied feature IDs and dependencies, independently of any
 geometry kernel or sketch solver.
 
-Version 0.1.0 plans incremental regeneration in Rust and Python. Given a
-feature graph and a set of changed features, it returns the changed features
-and their transitive dependents in deterministic dependency order.
+## Install
 
-The unreleased Rust and Python runtimes capture picks from retained results,
-replay their references against current results, and rebuild feature graphs
-after parameter changes. They report failed or blocked features alongside
-successful results. The [worked fixture](docs/DATA-MODEL.md#worked-rebuild)
-shows how a historical pad pick leads to a sketch edit and a rebuilt fillet.
+- Rust 1.85+ — `cargo add estema`
+- Python 3.10+ — `python -m pip install estema`
 
-Install with `cargo add estema` or `pip install estema`.
+## Plan a rebuild
+
+Version 0.1.0 returns the changed features and their transitive dependents
+in deterministic dependency order. Changing feature 10 schedules features
+10 and 20.
+
+```rust
+use estema::regeneration_order;
+
+let features = [(10, vec![]), (20, vec![10]), (30, vec![])];
+assert_eq!(regeneration_order(features, [10]), Ok(vec![10, 20]));
+```
 
 ```python
 from estema import regeneration_order
@@ -24,6 +30,11 @@ assert regeneration_order([(10, []), (20, [10]), (30, [])], [10]) == [10, 20]
 ```
 
 ## Python runtime (unreleased)
+
+The Rust and Python runtimes on `main` rebuild feature graphs, replay
+historical picks, and support explicit reference repair.
+Run `python -m pip install .` from a checkout with Rust 1.85+ to try
+the Python runtime.
 
 Bind callbacks by evaluator key. `save()` includes pending authored edits
 in the v1 JSON graph record. `load()` starts with empty result caches, so
@@ -49,4 +60,7 @@ assert result is not None
 assert result.output == {"diameter_mm": 12}
 ```
 
-Licensed under MIT OR Apache-2.0.
+## License
+
+Available under either the [MIT License](LICENSE-MIT) or the
+[Apache License, Version 2.0](LICENSE-APACHE), at your option.

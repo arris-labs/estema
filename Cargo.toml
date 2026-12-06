@@ -5,6 +5,7 @@ edition = "2024"
 rust-version = "1.85"
 description = "Deterministic feature graph regeneration planning for parametric CAD"
 license = "MIT OR Apache-2.0"
+repository = "https://github.com/arris-labs/estema"
 readme = "README.md"
 include = [
     "src/",

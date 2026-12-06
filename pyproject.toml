@@ -11,5 +11,8 @@ requires-python = ">=3.10"
 license = "MIT OR Apache-2.0"
 license-files = ["LICENSE-*"]
 
+[project.urls]
+Repository = "https://github.com/arris-labs/estema"
+
 [tool.maturin]
 features = ["python", "pyo3/extension-module"]
