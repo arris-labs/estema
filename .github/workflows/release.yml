@@ -74,35 +74,9 @@ jobs:
   python-dist:
     needs: verify
     if: github.event_name == 'push' || inputs.publish_pypi
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.verify.outputs.sha }}
-          persist-credentials: false
-      - uses: PyO3/maturin-action@v1
-        with:
-          target: x86_64-unknown-linux-gnu
-          manylinux: "2014"
-          command: build
-          args: --release --locked --out dist
-      - uses: PyO3/maturin-action@v1
-        with:
-          command: sdist
-          args: --out dist
-      - uses: astral-sh/setup-uv@v10.1.0
-      - run: uvx twine check --strict dist/*
-      - name: Test the wheel on Python 3.10
-        run: |
-          wheel=("$PWD"/dist/*.whl)
-          test "${#wheel[@]}" -eq 1
-          uv run --no-project --python 3.10 --with "${wheel[0]}" --with pytest \
-            python -m pytest -p no:cacheprovider --import-mode=importlib tests/python
-      - uses: actions/upload-artifact@v7
-        with:
-          name: python-dist
-          path: dist/
-          if-no-files-found: error
+    uses: ./.github/workflows/wheels.yml
+    with:
+      ref: ${{ needs.verify.outputs.sha }}
 
   crates-io:
     needs: verify

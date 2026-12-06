@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Build Python 3.10+ abi3 wheels for Linux x86_64 and ARM64
+  (manylinux2014), macOS Intel and Apple Silicon (macOS 11+), and Windows
+  x86_64.
+
 ## 0.2.0
 
 - Rebuild feature graphs from Python with keyed evaluators, typed reports,
