@@ -175,12 +175,8 @@ and define signature comparability in the glossary.
 
 *Later*
 
-- ⚠ OPEN: How does a recipe encode a pick on a particular split piece?
-  The maintainer can settle this with the repair fixture, which starts
-  from an explicit user choice after ambiguity.
-- ⚠ OPEN: What does deletion do when a producer has live dependants?
-  The maintainer can settle this with the authored deletion fixture
-  before exposing that edit.
+Split-piece capture and deletion with live dependants carry forward to
+the [Cycle 2 consumer-gate idea](cycle-2-consumer-gate.md#decision-for-the-human).
 
 ## Decision
 
